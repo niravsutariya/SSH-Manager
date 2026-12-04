@@ -18,9 +18,13 @@ def main():
     notices.mkdir(parents=True, exist_ok=True)
     sources.mkdir(parents=True, exist_ok=True)
     versions = {'Python': sys.version.split()[0]}
-    for name in ('PySide6-Essentials', 'shiboken6', 'platformdirs', 'portalocker', 'pyinstaller'):
+    packages = ['PySide6-Essentials', 'shiboken6', 'platformdirs', 'portalocker', 'pyinstaller']
+    if sys.platform == 'win32':
+        packages.append('pywin32')
+    for name in packages:
         dist = distribution(name)
         versions[name] = dist.version
+        license_count = 0
         for file in dist.files or []:
             if any(word in str(file).lower() for word in ('license', 'copying', 'copyright', 'notice')):
                 source = Path(dist.locate_file(file))
@@ -28,9 +32,14 @@ def main():
                     target = notices / name / str(file)
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(source, target)
+                    license_count += 1
+        if name == 'pywin32' and not license_count:
+            raise RuntimeError('PyWin32 license was not found in the installed distribution.')
     python_license = Path(sysconfig.get_path('stdlib')) / 'LICENSE.txt'
     if not python_license.is_file():
-        python_license = Path(sys.base_prefix) / 'LICENSE.txt'
+            if name == 'pywin32' and not license_count:
+            raise RuntimeError('PyWin32 license was not found in the installed distribution.')
+    python_license = Path(sys.base_prefix) / 'LICENSE.txt'
     shutil.copyfile(python_license, notices / 'Python-LICENSE.txt')
     version = versions['PySide6-Essentials']
     minor = '.'.join(version.split('.')[:2])
