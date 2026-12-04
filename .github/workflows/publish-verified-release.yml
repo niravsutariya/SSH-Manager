@@ -1,0 +1,60 @@
+name: Publish verified release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/release.json']
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Verify source tag and successful build
+        shell: bash
+        run: |
+          tag=$(jq -r .tag .github/release.json)
+          run=$(jq -r .build_run .github/release.json)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$run" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$run" > build-run.json
+          test "$(jq -r .conclusion build-run.json)" = success
+          test "$(jq -r .event build-run.json)" = push
+          test "$(jq -r .head_branch build-run.json)" = main
+          test "$(jq -r .path build-run.json)" = .github/workflows/build.yml
+          test "$(git rev-parse "$tag^{commit}")" = "$(jq -r .head_sha build-run.json)"
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          echo "BUILD_RUN=$run" >> "$GITHUB_ENV"
+          echo "BUILD_SHA=$(jq -r .head_sha build-run.json)" >> "$GITHUB_ENV"
+      - name: Download verified platform packages
+        run: |
+          gh run download "$BUILD_RUN" --pattern "ssh-manager-*-$BUILD_SHA" --dir release-assets
+          find release-assets -type f -print
+      - name: Publish immutable preview assets
+        shell: bash
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to replace published packages.'
+            exit 0
+          fi
+          mkdir publish
+          find release-assets -type f -exec cp {} publish/ \;
+          version=${RELEASE_TAG#v}
+          test -f "publish/SSH-Manager-$version.dmg"
+          test -f "publish/SSH-Manager-$version-Windows.zip"
+          test -f "publish/SSH-Manager-Setup-$version.exe"
+          test -f "publish/SSH-Manager-$version-ThirdPartySources.zip"
+          (cd publish && sha256sum * > SHA256SUMS.txt)
+          git show "$RELEASE_TAG:docs/releases/$RELEASE_TAG.md" > release-notes.md
+          gh release create "$RELEASE_TAG" publish/* --verify-tag \
+            --title "SSH Manager $RELEASE_TAG — public preview" \
+            --notes-file release-notes.md --prerelease

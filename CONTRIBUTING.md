@@ -72,3 +72,5 @@ On Windows, compile `installer/windows-installer.iss` with Inno Setup 6 after th
 6. The initial release is marked as a prerelease. Signing/notarization and clean-machine authentication checks remain separate manual work.
 
 Do not move a published tag or replace released binaries silently. Fix problems in a new version and document the change. Never put signing certificates or credentials in the repository.
+
+If a tag rebuild is delayed, maintainers can promote an already successful CI run for the **same tag commit**. Update `.github/release.json` with the tag and completed build-run ID. The promotion workflow checks the source SHA, workflow identity, and successful result before publishing, and refuses to replace an existing release's packages. It does not rebuild or mix artifacts from different commits.
