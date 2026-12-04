@@ -13,8 +13,8 @@ def test_discovery_never_creates_config(tmp_path, monkeypatch):
 def test_system_ssh_fallback(monkeypatch):
     monkeypatch.setattr(startup.shutil, 'which', lambda name: None)
     monkeypatch.setattr(startup.platform, 'system', lambda: 'Darwin')
-    monkeypatch.setattr(startup.Path, 'is_file', lambda path: str(path) == '/usr/bin/ssh')
-    assert startup.find_openssh_executable() == '/usr/bin/ssh'
+    monkeypatch.setattr(startup.Path, 'is_file', lambda path: path == startup.Path('/usr/bin') / 'ssh')
+    assert startup.find_openssh_executable() == str(startup.Path('/usr/bin') / 'ssh')
     assert startup.find_openssh_executable('ssh-add') is None
 
 
