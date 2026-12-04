@@ -11,11 +11,14 @@ from app.services.agent_service import get_identity_status
 
 
 class ConnectionDialog(QDialog):
-    def __init__(self, groups: list[str], connection: SSHConnection | None = None, parent=None, *, duplicate=False):
+    def __init__(self, groups: list[str], connection: SSHConnection | None = None, parent=None, *, duplicate=False, embedded=False):
         super().__init__(parent)
+        self.embedded = embedded
+        if embedded:
+            self.setWindowFlags(Qt.WindowType.Widget)
         self.setWindowTitle('Duplicate Connection' if duplicate else 'Edit Connection' if connection else 'New Connection')
         self.setObjectName('connectionEditor')
-        self.setMinimumWidth(660)
+        self.setMinimumWidth(0 if embedded else 660)
         self.resize(740, 340)
         self.extra_options = deepcopy(connection.extra_options) if connection else {}
         self.alias_input = QLineEdit()
@@ -98,7 +101,7 @@ class ConnectionDialog(QDialog):
             self.group_input.setCurrentIndex(max(0, self.group_input.findData(connection.group)))
             if not duplicate:
                 self.alias_input.setToolTip('Use the Rename action to change this alias.')
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons = self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Save).setProperty('role', 'primary')
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -133,4 +136,13 @@ class ConnectionDialog(QDialog):
         except ValueError as error:
             QMessageBox.warning(self, 'Invalid connection', str(error))
             return
-        super().accept()
+        if self.embedded:
+            self.accepted.emit()
+        else:
+            super().accept()
+
+    def reject(self):
+        if self.embedded:
+            self.rejected.emit()
+        else:
+            super().reject()

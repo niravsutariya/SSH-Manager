@@ -47,18 +47,22 @@ def test_ui_crud_search_and_groups(app, tmp_path, monkeypatch):
     window.add_group_button.click()
     assert window.selected_group == 'Work'
     pending = SSHConnection('production', 'example.com', 'ubuntu', group='Work')
-    monkeypatch.setattr(ConnectionDialog, 'exec', lambda self: QDialog.DialogCode.Accepted)
     monkeypatch.setattr(ConnectionDialog, 'get_connection', lambda self: pending)
     window.new_button.click()
+    window.editor.accept()
     assert window.connection_list.count() == 1
     assert group_service.get_connection_groups(metadata) == {'production': 'Work'}
     window.new_button.click()
+    window.editor.accept()
     assert len(errors) == 1  # Duplicate Add must not overwrite.
+    window.editor.reject()
     errors.clear()
     window.connection_list.setCurrentRow(0)
     assert window.edit_button.isEnabled()
     pending = SSHConnection('production', 'updated.example.com', 'deploy', group='Work')
     window.edit_button.click()
+    if window.editor is not None:
+        window.editor.accept()
     assert read_connections(config)[0].hostname == 'updated.example.com'
     window.search_input.setText('missing')
     assert window.connection_list.count() == 0 and not window.delete_button.isEnabled()
@@ -169,8 +173,8 @@ def test_key_browse_and_phase6_actions(app, tmp_path, monkeypatch):
     errors = []
     monkeypatch.setattr(QMessageBox, 'critical', lambda *args: errors.append(args))
     monkeypatch.setattr(QMessageBox, 'information', lambda *args: None)
-    monkeypatch.setattr(ConnectionDialog, 'exec', lambda self: QDialog.DialogCode.Accepted)
     window.duplicate_button.click()
+    window.editor.accept()
     assert {c.alias for c in read_connections(config)} == {'prod', 'prod-copy'}
     assert config.read_text().count(' ProxyCommand ssh -W %h:%p "gateway name"') == 2
     assert group_service.get_connection_groups(groups)['prod-copy'] == 'Work'
@@ -264,11 +268,14 @@ def test_edit_permission_cancel_then_allow(app, tmp_path, monkeypatch):
         return next(answers)
 
     monkeypatch.setattr(QMessageBox, 'question', answer)
-    monkeypatch.setattr(ConnectionDialog, 'exec', lambda self: QDialog.DialogCode.Accepted)
     monkeypatch.setattr(ConnectionDialog, 'get_connection', lambda self: SSHConnection('prod', 'updated.example.com'))
     window.edit_button.click()
+    if window.editor is not None:
+        window.editor.accept()
     assert 'updated' not in config.read_text()
     window.edit_button.click()
+    if window.editor is not None:
+        window.editor.accept()
     assert 'updated.example.com' in config.read_text()
     window.connection_list.setCurrentRow(0)
     window.delete_button.click()
@@ -282,3 +289,44 @@ def test_no_group_dialog_uses_existing_metadata_value(app):
     assert dialog.group_input.currentText() == 'No group'
     assert dialog.get_connection().group == 'Ungrouped'
     dialog.close()
+
+
+def test_inline_editor_cancel_and_stale_draft(app, tmp_path, monkeypatch):
+    config = tmp_path / 'config'
+    original = 'Host prod\n HostName example.com\n'
+    config.write_text(original)
+    window = MainWindow(config, tmp_path / 'groups.json')
+    window.show()
+    window.connection_list.setCurrentRow(0)
+    window.edit_button.click()
+    assert not window.editor.isWindow()
+    assert not window.sidebar.isEnabled()
+    window.editor.hostname_input.setText('unsaved.example.com')
+    window.editor.reject()
+    assert window.editor is None and window.sidebar.isEnabled()
+    assert config.read_text() == original
+    window.connection_list.setCurrentRow(0)
+    window.edit_button.click()
+    window.editor.hostname_input.setText('draft.example.com')
+    config.write_text('Host prod\n HostName external.example.com\n')
+    warnings = []
+    monkeypatch.setattr(QMessageBox, 'warning', lambda *args: warnings.append(args))
+    window.editor.accept()
+    assert warnings and window.editor.hostname_input.text() == 'draft.example.com'
+    assert 'external.example.com' in config.read_text()
+    window.editor.reject()
+    window.close()
+
+
+def test_inline_editor_saves_fields(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_service, 'get_app_config_directory', lambda: tmp_path / 'backups')
+    config = tmp_path / 'config'
+    window = MainWindow(config, tmp_path / 'groups.json')
+    window.new_button.click()
+    window.editor.alias_input.setText('new-server')
+    window.editor.hostname_input.setText('example.com')
+    window.editor.username_input.setText('deploy')
+    window.editor.accept()
+    assert window.editor is None
+    assert read_connections(config)[0].username == 'deploy'
+    window.close()
