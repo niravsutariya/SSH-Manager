@@ -459,3 +459,39 @@ def test_empty_read_only_group_overview(app, tmp_path, monkeypatch):
     assert not window.group_details.rename_button.isEnabled()
     assert not window.group_details.add_button.isEnabled()
     window.close()
+
+
+def test_sidebar_drop_reorders_and_persists(app, tmp_path, monkeypatch):
+    from app.config.ssh_writer import save_connection
+    from PySide6.QtCore import QPointF
+    monkeypatch.setattr(backup_service, 'get_app_config_directory', lambda: tmp_path / 'data')
+    config = tmp_path / 'config'
+    save_connection(SSHConnection('one', 'example.com', group='Work'), config)
+    save_connection(SSHConnection('two', 'example.com', group='Personal'), config)
+    window = MainWindow(config, tmp_path / 'groups.json')
+    window.show()
+    app.processEvents()
+    sidebar = window.connection_list
+    sidebar.drag_source = ('host', 'one', 'Work')
+    target = sidebar.item(2)  # Personal heading
+
+    class Drop:
+        accepted = False
+        def source(self): return sidebar
+        def position(self): return QPointF(sidebar.visualItemRect(target).center())
+        def acceptProposedAction(self): self.accepted = True
+        def ignore(self): self.accepted = False
+
+    drop = Drop()
+    sidebar.dropEvent(drop)
+    assert drop.accepted
+    assert group_service.get_connection_groups(config)['one'] == 'Personal'
+    window.move_sidebar_item(('host', 'one', 'Personal'), ('host', 'two', 'Personal'), False)
+    assert [c.alias for c in window.connections if c.group == 'Personal'] == ['one', 'two']
+    window.reload()
+    assert [c.alias for c in window.connections if c.group == 'Personal'] == ['one', 'two']
+    window.move_sidebar_item(('group', 'Personal'), ('group', 'Work'), False)
+    assert window.groups == ['Personal', 'Work']
+    window.search_input.setText('one')
+    assert not sidebar.moves_enabled
+    window.close()

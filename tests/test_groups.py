@@ -140,3 +140,41 @@ def test_interleaved_existing_group_definitions(tmp_path):
     assert groups.get_connection_groups(path) == {'copy': 'Work', 'git': 'Git'}
     groups.rename_group('Git', 'Source control', path)
     assert groups.load_group_data(path)['ids'][git] == 'Source control'
+
+
+def test_sidebar_moves_preserve_ssh_directive_order(tmp_path):
+    path = tmp_path / 'config'
+    save_connection(SSHConnection('one', 'one.example.com', group='Work'), path)
+    save_connection(SSHConnection('two', 'two.example.com', group='Work'), path)
+    save_connection(SSHConnection('three', 'three.example.com', group='Personal'), path)
+    def directives():
+        return [line for line in path.read_text().splitlines() if line.strip() and not line.lstrip().startswith('#')]
+    original = directives()
+    ids = groups.load_group_data(path)['ids'].copy()
+    groups.reorder_group('Personal', 'Work', path)
+    assert groups.get_groups(path) == ['Personal', 'Work']
+    assert groups.load_group_data(path)['ids'] == ids
+    groups.move_connection('one', 'Personal', 'three', path)
+    data = groups.load_group_data(path)
+    assert data['assignments']['one'] == 'Personal'
+    assert data['host_order']['one'] < data['host_order']['three']
+    groups.move_connection('one', 'Ungrouped', path=path)
+    assert 'one' not in groups.get_connection_groups(path)
+    assert directives() == original
+    duplicate_connection('three', SSHConnection('copy', 'three.example.com', group='Personal'), path)
+    assert 'copy' not in groups.load_group_data(path)['host_order']
+    delete_connection('three', path)
+    assert 'three' not in groups.load_group_data(path)['host_order']
+
+
+def test_sidebar_move_rejects_stale_snapshot(tmp_path):
+    path = tmp_path / 'config'
+    save_connection(SSHConnection('one', 'example.com', group='Work'), path)
+    snapshot = get_file_hash(path)
+    path.write_text(path.read_text() + '# external edit\n')
+    original = path.read_bytes()
+    with pytest.raises(ConfigChangedError):
+        groups.move_connection('one', 'Ungrouped', path=path, expected_hash=snapshot)
+    with pytest.raises(ConfigChangedError):
+        groups.reorder_group('Work', path=path, expected_hash=snapshot)
+    assert path.read_bytes() == original

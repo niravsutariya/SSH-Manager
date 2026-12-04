@@ -98,3 +98,60 @@ def migrate_legacy_groups(legacy_path, config_path, expected_hash=_UNSET):
         return MIGRATED + newline + content
     # Leave the legacy file unchanged as a recovery copy. Migration is idempotent.
     return _change(config_path, transform, expected_hash)
+
+
+def reorder_group(name, before=None, path=None, expected_hash=_UNSET):
+    """Reorder definition comments only; never move OpenSSH directives."""
+    def transform(content):
+        data = parse_groups(content)
+        names = data['groups']
+        if name not in names or (before is not None and before not in names):
+            raise ValueError('The group no longer exists.')
+        if name == before:
+            return content
+        names.remove(name)
+        names.insert(names.index(before) if before is not None else len(names), name)
+        lines = content.splitlines(keepends=True)
+        positions = [i for i, line in enumerate(lines) if line.strip().startswith(DEFINITION)]
+        definitions = {line.strip().split(':::', 1)[1]: line.rstrip('\r\n')
+                       for line in lines if line.strip().startswith(DEFINITION)}
+        for index, group_name in zip(positions, names):
+            ending = '\r\n' if lines[index].endswith('\r\n') else '\n' if lines[index].endswith('\n') else ''
+            lines[index] = definitions[group_name] + ending
+        return ''.join(lines)
+    return _change(path, transform, expected_hash)
+
+
+def move_connection(alias, group, before_alias=None, path=None, expected_hash=_UNSET):
+    from app.config.group_comments import HOST_ORDER
+    from app.config.ssh_parser import parse_config
+    def transform(content):
+        data = parse_groups(content)
+        if group != 'Ungrouped' and group not in data['groups']:
+            raise ValueError('The destination group no longer exists.')
+        blocks = parse_config(content)
+        aliases = [b.patterns[0] for b in blocks if b.is_simple_alias]
+        if aliases.count(alias) != 1:
+            raise ValueError('The connection is missing or ambiguous.')
+        members = [a for a in aliases if a != alias and data['assignments'].get(a, 'Ungrouped') == group]
+        members.sort(key=lambda a: data['host_order'].get(a, float('inf')))
+        if before_alias == alias:
+            return content
+        if before_alias is not None and before_alias not in members:
+            raise ValueError('The destination connection no longer exists.')
+        members.insert(members.index(before_alias) if before_alias is not None else len(members), alias)
+        content = set_assignment(content, alias, group)
+        lines = content.splitlines(keepends=True)
+        newline = '\r\n' if '\r\n' in content else '\n'
+        ranks = {name: rank for rank, name in enumerate(members)}
+        for block in reversed(parse_config(content)):
+            if not block.is_simple_alias or block.patterns[0] not in ranks:
+                continue
+            name = block.patterns[0]
+            if aliases.count(name) != 1:
+                raise ValueError('Cannot reorder duplicate SSH aliases.')
+            body = [line for line in lines[block.start + 1:block.end] if not line.strip().startswith(HOST_ORDER)]
+            lines[block.start] = lines[block.start].rstrip('\r\n') + newline
+            lines[block.start + 1:block.end] = [f'    {HOST_ORDER} {ranks[name]}{newline}', *body]
+        return ''.join(lines)
+    return _change(path, transform, expected_hash)

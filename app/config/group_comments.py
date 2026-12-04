@@ -4,6 +4,7 @@ from app.config.ssh_parser import parse_config, tokenize
 
 DEFINITION = '#SSHM_GROUP:'
 ASSIGNMENT = '#SSHMGroup'
+HOST_ORDER = '#SSHMOrder'
 MIGRATED = '#SSHM_LEGACY_GROUPS_MIGRATED'
 RESERVED_GROUPS = {'All Connections', 'Ungrouped'}
 
@@ -25,7 +26,7 @@ def group_id(value):
 def parse_groups(content):
     lines = content.splitlines(keepends=True)
     blocks = parse_config(content)
-    ids, assignments = {}, {}
+    ids, assignments, host_order = {}, {}, {}
     first_section = next((i for i, line in enumerate(lines)
                           if tokenize(line) and tokenize(line)[0].lower() in {'host', 'match'}), len(lines))
     for i, line in enumerate(lines):
@@ -56,7 +57,20 @@ def parse_groups(content):
         if alias in assignments or sum(alias in b.patterns for b in blocks) != 1:
             raise ValueError('Ambiguous SSH Manager group assignment.')
         assignments[alias] = ids[identifier]
-    return {'groups': list(ids.values()), 'assignments': assignments, 'ids': ids,
+    for i, line in enumerate(lines):
+        if not line.strip().startswith(HOST_ORDER):
+            continue
+        parts = line.split()
+        if len(parts) != 2 or parts[0] != HOST_ORDER or not parts[1].isascii() or not parts[1].isdigit():
+            raise ValueError('Invalid SSH Manager host order.')
+        owners = [b for b in blocks if b.start < i < b.end]
+        if len(owners) != 1 or not owners[0].is_simple_alias:
+            raise ValueError('Host order requires a simple Host block.')
+        alias = owners[0].patterns[0]
+        if alias in host_order or sum(alias in b.patterns for b in blocks) != 1:
+            raise ValueError('Ambiguous SSH Manager host order.')
+        host_order[alias] = int(parts[1])
+    return {'groups': list(ids.values()), 'assignments': assignments, 'ids': ids, 'host_order': host_order,
             'legacy_migrated': any(line.strip() == MIGRATED for line in lines[:first_section])}
 
 

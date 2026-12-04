@@ -140,7 +140,7 @@ Priorities are transactional batch import and metadata recovery, broader OpenSSH
 
 ## Groups in SSH config
 
-Group names appear as compact text headings above their connections in the sidebar. Click a group heading to see all its connections as cards in the right pane. Rename the group there or add a connection directly to it; click a card to open connection details. Use **+ New → New Host / New Group** to create entries. The **File** menu also provides group rename and delete actions. Search also matches group names. Ungrouped connections remain visible without an extra heading.
+Group names appear as compact text headings above their connections in the sidebar. Click a group heading to see all its connections as cards in the right pane. Rename the group there or add a connection directly to it; click a card to open connection details. Use **+ New → New Host / New Group** to create entries. The **File** menu also provides group rename and delete actions. Drag group headings to reorder groups. Drag a host onto a group to move it there, or above/below another host to reorder it; dropping a host below the last row removes its group assignment. Host order is stored in `#SSHMOrder` comments; SSH directives stay in their original order. Dragging is disabled while searching, editing, or in read-only mode. Search also matches group names. Ungrouped connections remain visible without an extra heading.
 
 ```sshconfig
 #SSHM_GROUP:4E27D118-F7B0-4288-A75C-9E9CAD67EFBC:::OTL

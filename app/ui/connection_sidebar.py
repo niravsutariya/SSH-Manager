@@ -1,0 +1,95 @@
+"""Indented sidebar with app-owned drops; writes are handled before refreshing rows."""
+from PySide6.QtCore import Qt, Signal, QMimeData
+from PySide6.QtGui import QDrag, QPainter, QColor, QPen
+from PySide6.QtWidgets import QListWidget, QStyledItemDelegate, QStyleOptionViewItem, QAbstractItemView
+
+
+class IndentedHostDelegate(QStyledItemDelegate):
+    def paint(self, painter, option, index):
+        option = QStyleOptionViewItem(option)
+        if index.data(Qt.ItemDataRole.UserRole) is not None:
+            option.rect.adjust(14, 0, 0, 0)
+        super().paint(painter, option, index)
+
+
+class ConnectionSidebar(QListWidget):
+    move_requested = Signal(object, object, bool)
+    MIME = 'application/x-ssh-manager-sidebar'
+
+    def __init__(self):
+        super().__init__()
+        self.setItemDelegate(IndentedHostDelegate(self))
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setAutoScroll(True)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.drag_source = None
+        self.drop_line = None
+        self.moves_enabled = False
+
+    def row_identity(self, item):
+        if item is None:
+            return None
+        connection = item.data(Qt.ItemDataRole.UserRole)
+        group = item.data(Qt.ItemDataRole.UserRole + 1)
+        return ('host', connection.alias, group) if connection else ('group', group)
+
+    def startDrag(self, supported_actions):
+        if not self.moves_enabled:
+            return
+        self.drag_source = self.row_identity(self.currentItem())
+        if self.drag_source is None:
+            return
+        drag = QDrag(self)
+        mime = QMimeData()
+        mime.setData(self.MIME, b'move')
+        drag.setMimeData(mime)
+        drag.exec(Qt.DropAction.MoveAction)
+        self.drag_source = None
+        self.drop_line = None
+        self.viewport().update()
+
+    def accepts_move(self, event):
+        return self.moves_enabled and event.source() is self and self.drag_source is not None
+
+    def dragEnterEvent(self, event):
+        if self.accepts_move(event):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):
+        if not self.accepts_move(event):
+            event.ignore()
+            return
+        point = event.position().toPoint()
+        item = self.itemAt(point)
+        rect = self.visualItemRect(item) if item else None
+        self.drop_line = (rect.bottom() if point.y() > rect.center().y() else rect.top()) if rect else point.y()
+        self.viewport().update()
+        event.acceptProposedAction()
+
+    def dragLeaveEvent(self, event):
+        self.drop_line = None
+        self.viewport().update()
+        event.accept()
+
+    def dropEvent(self, event):
+        if not self.accepts_move(event):
+            event.ignore()
+            return
+        point = event.position().toPoint()
+        item = self.itemAt(point)
+        after = bool(item and point.y() > self.visualItemRect(item).center().y())
+        self.drop_line = None
+        self.viewport().update()
+        self.move_requested.emit(self.drag_source, self.row_identity(item), after)
+        event.acceptProposedAction()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.drop_line is not None:
+            painter = QPainter(self.viewport())
+            painter.setPen(QPen(QColor('#f39c43'), 2))
+            painter.drawLine(4, self.drop_line, self.viewport().width() - 4, self.drop_line)

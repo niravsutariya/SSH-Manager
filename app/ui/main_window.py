@@ -20,6 +20,7 @@ from app.services.ssh_service import launch_ssh_terminal, get_effective_ssh_conf
 from app.ui.dialogs.connection_dialog import ConnectionDialog
 from app.ui.theme import apply_glass_theme
 from app.ui.group_details import GroupDetails
+from app.ui.connection_sidebar import ConnectionSidebar
 from app.services.agent_service import get_agent_status, get_identity_status
 from app.services.history_service import record_connection_launch, get_last_launched
 from app.services.export_service import export_connections
@@ -113,7 +114,8 @@ class MainWindow(QMainWindow):
         left_layout.addWidget(groups_label)
         splitter.addWidget(left)
         self.sidebar = left
-        self.connection_list = QListWidget()
+        self.connection_list = ConnectionSidebar()
+        self.connection_list.move_requested.connect(self.move_sidebar_item)
         self.connection_list.setObjectName('compactConnections')
         self.connection_list.setIconSize(QSize(16, 16))
         self.connection_list.currentItemChanged.connect(self.show_details)
@@ -262,6 +264,7 @@ class MainWindow(QMainWindow):
         for connection in connections:
             connection.group = data['assignments'].get(connection.alias, 'Ungrouped')
         self.config_hash = config_hash
+        connections.sort(key=lambda c: data['host_order'].get(c.alias, float('inf')))
         self.connections = connections
         self.groups = data['groups']
         legacy_path = self.groups_path if self.groups_path is not None else get_groups_file()
@@ -325,6 +328,7 @@ class MainWindow(QMainWindow):
         selected = self.current_connection()
         alias = selected.alias if selected else None
         query = self.search_input.text().casefold().strip()
+        self.connection_list.moves_enabled = self.edit_error is None and not query and self.editor is None
         self.connection_list.blockSignals(True)
         self.connection_list.clear()
         visible = 0
@@ -357,6 +361,36 @@ class MainWindow(QMainWindow):
         self.empty_label.setVisible(visible == 0)
         self.empty_label.setText('No matching connections.' if query else 'Add a connection to get started.')
         self.show_details()
+
+    def move_sidebar_item(self, source, target, after):
+        if self.editor is not None or self.search_input.text().strip() or not self.authorize_config_edit():
+            return
+        try:
+            if source[0] == 'group':
+                destination = target[1] if target and target[0] == 'group' else target[2] if target else None
+                if destination == source[1]:
+                    return
+                if destination == 'Ungrouped':
+                    destination = None
+                if after and destination in self.groups:
+                    index = self.groups.index(destination) + 1
+                    destination = self.groups[index] if index < len(self.groups) else None
+                group_service.reorder_group(source[1], destination, self.config_path, expected_hash=self.config_hash)
+                self.selected_group = source[1]
+            else:
+                alias = source[1]
+                if target and target[0] == 'host' and target[1] == alias:
+                    return
+                group = target[1] if target and target[0] == 'group' else target[2] if target else 'Ungrouped'
+                before = target[1] if target and target[0] == 'host' else None
+                if after and before:
+                    members = [c.alias for c in self.connections if c.group == group and c.alias != alias]
+                    index = members.index(before) + 1
+                    before = members[index] if index < len(members) else None
+                group_service.move_connection(alias, group, before, self.config_path, expected_hash=self.config_hash)
+            self.refresh_data()
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to move sidebar item', error)
 
     def show_details(self, *args):
         item = self.connection_list.currentItem()

@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 from app.config.ssh_parser import parse_config, tokenize
-from app.config.group_comments import parse_groups, set_assignment, ASSIGNMENT, DEFINITION, MIGRATED
+from app.config.group_comments import parse_groups, set_assignment, ASSIGNMENT, DEFINITION, MIGRATED, HOST_ORDER
 from app.config.ssh_reader import MANAGED_OPTIONS
 from app.models.connection import SSHConnection
 from app.services.backup_service import create_backup
@@ -241,7 +241,7 @@ def _duplicate_connection_unlocked(source_alias: str, connection: SSHConnection,
             copied.append(f'    {key} {quote_value(value)}{newline}')
     for line in lines[source.start + 1:source.end]:
         # Definitions belong to the whole file, even when located between hosts.
-        if line.strip().startswith(DEFINITION) or line.strip() == MIGRATED:
+        if line.strip().startswith((DEFINITION, HOST_ORDER)) or line.strip() == MIGRATED:
             continue
         tokens = tokenize(line)
         if tokens and tokens[0].lower() in MANAGED_OPTIONS:
@@ -265,7 +265,7 @@ def _delete_connection_unlocked(alias: str, config_path: Path, expected_hash=_UN
         raise ValueError(f"No simple SSH alias found: {alias}")
     retained = []
     for line in lines[block.start:block.end]:
-        if line.strip().startswith((ASSIGNMENT, '#SSHMIcon')):
+        if line.strip().startswith((ASSIGNMENT, HOST_ORDER, '#SSHMIcon')):
             continue
         if not tokenize(line):
             retained.append(line)
