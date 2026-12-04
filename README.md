@@ -15,7 +15,7 @@ SSH Manager organizes OpenSSH aliases with native Qt widgets on **macOS and Wind
 
 **Early release:** the app asks permission before the first change to your normal SSH config in each session. Try editing with a separate config first. It deliberately refuses edits involving `Include`, `Match`, and ambiguous host entries.
 
-[Download releases](https://github.com/niravsutariya/SSH-Manager/releases) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/niravsutariya/SSH-Manager/issues/new/choose) · [Security](SECURITY.md)
+[Support the project](#support-the-project) · [Download releases](https://github.com/niravsutariya/SSH-Manager/releases) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/niravsutariya/SSH-Manager/issues/new/choose) · [Security](SECURITY.md)
 
 ## Features
 
@@ -155,6 +155,16 @@ Definitions are recognized anywhere in the file, including between Host blocks; 
 For existing installations, choose **File → Migrate Legacy Groups…**. Migration copies `groups.json` into one backed-up, atomic SSH config update and leaves the JSON file unchanged for recovery. Conflicting assignments or missing aliases stop migration without partial changes; resolve these in the legacy data before retrying. Migration is never automatic on startup. Once migrated, SSH config comments are the source of truth; older app versions using JSON will not see subsequent group changes.
 
 Group edits use the same permissions, lock, hash checks, and Include/Match restrictions as connection edits. Invalid or ambiguous group metadata is rejected. JSON connection export/import preserves group names; importing into a different config uses that config's existing UUID for the name, or generates a new one.
+
+## Support the project
+
+SSH Manager is free and open source, built and maintained by **Nirav Sutariya**. If it makes your daily work easier, help keep it improving for everyone.
+
+**Contribute your time:** fix a bug, improve the interface, write documentation, or test a build on macOS or Windows. You don't need to be an SSH expert—clear bug reports and small improvements matter. Start with the [contribution guide](CONTRIBUTING.md) or [open issues](https://github.com/niravsutariya/SSH-Manager/issues).
+
+**Support maintenance:** sponsorship helps fund ongoing development, cross-platform testing, and release maintenance. [Buy Nirav a coffee](https://buymeacoffee.com/niravsutariya) to support the project. Contributions are welcome whether or not you can provide financial support.
+
+A GitHub star or sharing SSH Manager with someone who could use it also helps others discover the project. Thank you for helping maintain a useful tool for everyone.
 
 ## Author
 

@@ -2,6 +2,10 @@
 
 Thanks for helping make SSH configuration management easier and safer. Bug reports, tests, documentation, accessibility improvements, and code contributions are welcome.
 
+## Everyone can help
+
+You don't need to contribute code to make a difference. Reproduce an issue, test a Windows or macOS build, improve an explanation, or suggest an accessibility fix. Small, focused contributions help keep this project maintainable. For financial support, see [Support the project](README.md#support-the-project).
+
 ## Start here
 
 1. Read the [README](README.md), especially the safety limitations.

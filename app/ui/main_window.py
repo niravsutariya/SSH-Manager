@@ -1,7 +1,7 @@
 from pathlib import Path
 from copy import deepcopy
-from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtCore import Qt, QSize, QUrl
+from PySide6.QtGui import QAction, QKeySequence, QDesktopServices
 from app import APP_NAME, APP_VERSION, APP_DESCRIPTION, APP_AUTHOR
 from app.services.logging_service import log_failure
 from PySide6.QtWidgets import (
@@ -90,6 +90,11 @@ class MainWindow(QMainWindow):
         self.search_input.setMaximumWidth(360)
         self.search_input.textChanged.connect(self.filter_connections)
         header.addWidget(self.search_input, 1)
+        self.sponsor_button = QPushButton('♡ Sponsor')
+        self.sponsor_button.setAccessibleName('Sponsor SSH Manager')
+        self.sponsor_button.setToolTip('Support this free, open-source project')
+        self.sponsor_button.clicked.connect(self.show_support)
+        header.addWidget(self.sponsor_button)
         layout.addWidget(self.action_bar)
         self.safety_label = QLabel()
         self.safety_label.setObjectName('safetyNotice')
@@ -259,6 +264,29 @@ class MainWindow(QMainWindow):
         about_action.setMenuRole(QAction.MenuRole.AboutRole)
         about_action.triggered.connect(self.show_about)
         help_menu.addAction(about_action)
+        help_menu.addAction('Sponsor / Contribute…', self.show_support)
+
+    def show_support(self):
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle('Support SSH Manager')
+        dialog.setText('Help keep SSH Manager free and open source.')
+        dialog.setInformativeText(
+            'Maintained by Nirav Sutariya. Sponsorship supports ongoing development, '
+            'macOS and Windows testing, and release maintenance.\n\n'
+            'Everyone can contribute: report a bug, improve documentation, test a build, '
+            'or submit a fix. Small contributions make a difference.')
+        sponsor = dialog.addButton('Buy me a coffee', QMessageBox.ButtonRole.ActionRole)
+        contribute = dialog.addButton('Contribute', QMessageBox.ButtonRole.ActionRole)
+        dialog.addButton(QMessageBox.StandardButton.Close)
+        dialog.exec()
+        if dialog.clickedButton() is sponsor:
+            url = 'https://buymeacoffee.com/niravsutariya'
+        elif dialog.clickedButton() is contribute:
+            url = 'https://github.com/niravsutariya/SSH-Manager/blob/main/CONTRIBUTING.md'
+        else:
+            return
+        if not QDesktopServices.openUrl(QUrl(url)):
+            QMessageBox.warning(self, 'Unable to open browser', f'Open this link in your browser:\n{url}')
 
     def focus_search(self):
         if self.search_input.isEnabled():
