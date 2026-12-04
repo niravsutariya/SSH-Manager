@@ -138,6 +138,10 @@ Build on the target OS. PyInstaller does not cross-compile these packages. Gener
 
 Priorities are transactional batch import and metadata recovery, broader OpenSSH diagnostics, careful Include/Match support, and manual verification on clean macOS and Windows machines. Signing, notarization, and automatic updates are not implemented.
 
+## Author
+
+Created and maintained by [Nirav Sutariya](https://github.com/niravsutariya).
+
 ## License and acknowledgements
 
 SSH Manager is **MIT licensed**. See [LICENSE](LICENSE) for the application license and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for dependency notices. SSH Manager uses Python, Qt/PySide6, platformdirs, Portalocker, and PyInstaller. OpenSSH remains a system dependency and is not bundled.

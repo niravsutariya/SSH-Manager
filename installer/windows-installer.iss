@@ -6,7 +6,7 @@
 AppId={{A2B4C6D8-E0F1-4234-9567-89ABCDEF0123}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppPublisher=SSH Manager
+AppPublisher=Nirav Sutariya
 DefaultDirName={localappdata}\Programs\SSH Manager
 DefaultGroupName={#AppName}
 OutputDir=..\dist\releases

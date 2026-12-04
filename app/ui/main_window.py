@@ -2,7 +2,7 @@ from pathlib import Path
 from copy import deepcopy
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
-from app import APP_NAME, APP_VERSION, APP_DESCRIPTION
+from app import APP_NAME, APP_VERSION, APP_DESCRIPTION, APP_AUTHOR
 from app.services.logging_service import log_failure
 from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
@@ -173,7 +173,7 @@ class MainWindow(QMainWindow):
 
     def show_about(self):
         QMessageBox.about(self, f'About {APP_NAME}',
-                          f'{APP_NAME} {APP_VERSION}\n\n{APP_DESCRIPTION}\n\nUses the system OpenSSH client.')
+                          f'{APP_NAME} {APP_VERSION}\n\n{APP_DESCRIPTION}\n\nAuthor: {APP_AUTHOR}\n\nUses the system OpenSSH client.')
 
     def current_connection(self):
         item = self.connection_list.currentItem()

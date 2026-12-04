@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 root = Path(SPECPATH).parent
 sys.path.insert(0, str(root))
-from app import APP_NAME, APP_VERSION, APP_DESCRIPTION
+from app import APP_NAME, APP_VERSION, APP_COPYRIGHT
 mac = sys.platform == 'darwin'
 icon = str(root / 'assets' / 'icons' / ('app.icns' if mac else 'app.ico'))
 a = Analysis([str(root / 'main.py')], pathex=[str(root)],
@@ -21,7 +21,7 @@ if mac:
                  bundle_identifier='com.sshmanager.app', version=APP_VERSION,
                  info_plist={'CFBundleShortVersionString': APP_VERSION,
                              'CFBundleVersion': APP_VERSION,
-                             'NSHumanReadableCopyright': APP_DESCRIPTION,
+                             'NSHumanReadableCopyright': APP_COPYRIGHT,
                              'NSHighResolutionCapable': True,
                              'LSMinimumSystemVersion': '14.0',
                              'NSAppleEventsUsageDescription': 'SSH Manager opens Terminal to run the system SSH client.'})
