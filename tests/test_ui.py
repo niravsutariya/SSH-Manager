@@ -401,3 +401,22 @@ def test_legacy_groups_require_explicit_migration(app, tmp_path, monkeypatch):
     assert read_connections(config)[0].group == 'Work'
     assert not window.migration_label.text()
     window.close()
+
+
+def test_sidebar_reads_interleaved_sshm_groups_without_migration(app, tmp_path):
+    from PySide6.QtCore import Qt
+    config = tmp_path / 'config'
+    first = '4E27D118-F7B0-4288-A75C-9E9CAD67EFBC'
+    second = '02B1E224-03DE-4435-96BB-CFBE6F452064'
+    config.write_text(f'#SSHM_GROUP:{first}:::OTL\n'
+                      f'Host staging\n HostName example.com\n #SSHMGroup {first}\n'
+                      f'#SSHM_GROUP:{second}:::Git\n'
+                      f'Host source\n HostName github.com\n #SSHMGroup {second}\n')
+    before = config.read_bytes()
+    window = MainWindow(config, tmp_path / 'groups.json')
+    assert window.groups == ['OTL', 'Git']
+    assert window.connection_list.count() == 4
+    assert window.connection_list.item(0).data(Qt.ItemDataRole.UserRole + 1) == 'OTL'
+    assert window.connection_list.item(2).data(Qt.ItemDataRole.UserRole + 1) == 'Git'
+    assert config.read_bytes() == before
+    window.close()

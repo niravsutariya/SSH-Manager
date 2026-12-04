@@ -65,7 +65,6 @@ def test_migration_failure_does_not_partially_write(tmp_path):
     '#SSHM_GROUP:bad:::Work\n',
     '#SSHM_GROUP:4E27D118-F7B0-4288-A75C-9E9CAD67EFBC:::Work\n' * 2,
     'Host prod\n #SSHMGroup 4E27D118-F7B0-4288-A75C-9E9CAD67EFBC\n',
-    'Host prod\n #SSHM_GROUP:4E27D118-F7B0-4288-A75C-9E9CAD67EFBC:::Work\n',
 ])
 def test_invalid_group_metadata_preserved(tmp_path, content):
     config = tmp_path / 'config'
@@ -120,3 +119,24 @@ def test_repeated_migration_does_not_restore_deleted_groups(tmp_path):
     groups.delete_group('Work', path)
     groups.migrate_legacy_groups(legacy, path)
     assert groups.get_groups(path) == []
+
+
+def test_interleaved_existing_group_definitions(tmp_path):
+    path = tmp_path / 'config'
+    work = '4E27D118-F7B0-4288-A75C-9E9CAD67EFBC'
+    git = '02B1E224-03DE-4435-96BB-CFBE6F452064'
+    path.write_text(f'#SSHM_GROUP:{work}:::Work\n'
+                    f'Host prod\n HostName example.com\n #SSHMGroup {work}\n'
+                    f'#SSHM_GROUP:{git}:::Git\n'
+                    f'Host git\n HostName github.com\n #SSHMGroup {git}\n')
+    original = path.read_bytes()
+    assert groups.get_connection_groups(path) == {'prod': 'Work', 'git': 'Git'}
+    assert [c.group for c in read_connections(path)] == ['Work', 'Git']
+    assert path.read_bytes() == original
+    duplicate_connection('prod', SSHConnection('copy', 'example.com', group='Work'), path)
+    assert path.read_text().count(f'#SSHM_GROUP:{git}') == 1
+    save_connection(SSHConnection('prod', 'updated.example.com', group='Work'), path)
+    delete_connection('prod', path)
+    assert groups.get_connection_groups(path) == {'copy': 'Work', 'git': 'Git'}
+    groups.rename_group('Git', 'Source control', path)
+    assert groups.load_group_data(path)['ids'][git] == 'Source control'

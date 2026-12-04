@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 from app.config.ssh_parser import parse_config, tokenize
-from app.config.group_comments import parse_groups, set_assignment, ASSIGNMENT
+from app.config.group_comments import parse_groups, set_assignment, ASSIGNMENT, DEFINITION, MIGRATED
 from app.config.ssh_reader import MANAGED_OPTIONS
 from app.models.connection import SSHConnection
 from app.services.backup_service import create_backup
@@ -240,6 +240,9 @@ def _duplicate_connection_unlocked(source_alias: str, connection: SSHConnection,
         if value:
             copied.append(f'    {key} {quote_value(value)}{newline}')
     for line in lines[source.start + 1:source.end]:
+        # Definitions belong to the whole file, even when located between hosts.
+        if line.strip().startswith(DEFINITION) or line.strip() == MIGRATED:
+            continue
         tokens = tokenize(line)
         if tokens and tokens[0].lower() in MANAGED_OPTIONS:
             if comment := _comment(line):

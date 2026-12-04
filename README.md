@@ -150,7 +150,7 @@ Host staging
     #SSHMGroup 4E27D118-F7B0-4288-A75C-9E9CAD67EFBC
 ```
 
-Definitions belong before the first Host or Match section; assignments belong inside simple Host blocks. UUIDs remain stable when a group is renamed. Empty groups are supported. OpenSSH ignores these comments. Unrelated comments, including existing `#SSHMIcon` markers, are preserved when editing.
+Definitions are recognized anywhere in the file, including between Host blocks; assignments belong inside simple Host blocks. New definitions are inserted before the first Host or Match section. UUIDs remain stable when a group is renamed. Empty groups are supported. OpenSSH ignores these comments. Unrelated comments, including existing `#SSHMIcon` markers, are preserved when editing.
 
 For existing installations, choose **File → Migrate Legacy Groups…**. Migration copies `groups.json` into one backed-up, atomic SSH config update and leaves the JSON file unchanged for recovery. Conflicting assignments or missing aliases stop migration without partial changes; resolve these in the legacy data before retrying. Migration is never automatic on startup. Once migrated, SSH config comments are the source of truth; older app versions using JSON will not see subsequent group changes.
 

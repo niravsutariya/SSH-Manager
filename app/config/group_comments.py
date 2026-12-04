@@ -31,8 +31,6 @@ def parse_groups(content):
     for i, line in enumerate(lines):
         text = line.strip()
         if text.startswith(DEFINITION):
-            if i >= first_section:
-                raise ValueError('Group definitions must appear before Host and Match sections.')
             parts = text[len(DEFINITION):].split(':::', 1)
             if len(parts) != 2:
                 raise ValueError('Invalid SSH Manager group definition.')
