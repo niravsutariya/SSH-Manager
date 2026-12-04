@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from app.utils.json_storage import write_json
 
 from app.config.ssh_paths import APP_NAME, get_ssh_config_path
 
@@ -12,8 +13,7 @@ DEFAULT_SETTINGS = {
 
 
 def save_settings(settings_file: Path, settings: dict) -> None:
-    settings_file.parent.mkdir(parents=True, exist_ok=True)
-    settings_file.write_text(json.dumps(settings, indent=4) + "\n", encoding="utf-8")
+    write_json(settings_file, settings)
 
 
 def load_settings(settings_file: Path) -> dict:

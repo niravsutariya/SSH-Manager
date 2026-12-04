@@ -1,0 +1,16 @@
+# SSH Manager demo — safe to edit
+
+
+Host staging
+    HostName "staging.example.com"
+    Port "2222"
+    User "deploy"
+
+Host production
+    HostName "192.168.1.100"
+    Port "22"
+    User "ubuntu"
+    IdentityFile "~/.ssh/id_rsa"
+
+Host *
+    ServerAliveInterval 60

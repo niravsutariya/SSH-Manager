@@ -1,0 +1,464 @@
+from pathlib import Path
+from copy import deepcopy
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QKeySequence
+from app import APP_NAME, APP_VERSION, APP_DESCRIPTION
+from app.services.logging_service import log_failure
+from PySide6.QtWidgets import (
+    QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSplitter,
+    QVBoxLayout, QWidget, QFileDialog, QGridLayout, QScrollArea,
+)
+from app.config.ssh_reader import read_connections, read_connections_snapshot
+from app.config.ssh_writer import ConfigChangedError
+from app.services.key_validation_service import validate_private_key_path
+from app.config.ssh_writer import delete_connection, save_connection, get_config_edit_error, duplicate_connection
+from app.services import group_service
+from app.services.ssh_service import launch_ssh_terminal, get_effective_ssh_config
+from app.ui.dialogs.connection_dialog import ConnectionDialog
+from app.services.agent_service import get_agent_status, get_identity_status
+from app.services.history_service import record_connection_launch, get_last_launched
+from app.services.export_service import export_connections
+from app.services.connection_management import import_into_config, rename_managed_connection
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, config_path: Path, groups_path: Path | None = None, read_only: bool = False):
+        super().__init__()
+        self.config_path = config_path
+        self.groups_path = groups_path
+        self.history_path = (config_path.with_name(config_path.name + '.history.json')
+                             if groups_path is not None else None)
+        self.read_only = read_only
+        self.edit_error = None
+        self.connections = []
+        self.groups = []
+        self.selected_group = 'All Connections'
+        self.setWindowTitle(f'{APP_NAME} {APP_VERSION}')
+        self.resize(1080, 640)
+        self.setMinimumSize(800, 480)
+        root = QWidget()
+        layout = QVBoxLayout(root)
+        header = QHBoxLayout()
+        title = QLabel('SSH Manager')
+        font = title.font()
+        font.setPointSize(22)
+        font.setBold(True)
+        title.setFont(font)
+        header.addWidget(title)
+        header.addStretch()
+        self.import_button = QPushButton('Import')
+        self.import_button.clicked.connect(self.import_connection_list)
+        self.export_button = QPushButton('Export')
+        self.export_button.clicked.connect(self.export_connection_list)
+        header.addWidget(self.import_button)
+        header.addWidget(self.export_button)
+        self.refresh_button = QPushButton('Refresh')
+        self.refresh_button.clicked.connect(self.reload)
+        header.addWidget(self.refresh_button)
+        self.new_button = QPushButton('+ New Connection')
+        self.new_button.clicked.connect(self.add_connection)
+        header.addWidget(self.new_button)
+        layout.addLayout(header)
+        path_label = QLabel(f'Configuration: {config_path}')
+        path_label.setTextFormat(Qt.TextFormat.PlainText)
+        path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(path_label)
+        self.safety_label = QLabel()
+        self.safety_label.setWordWrap(True)
+        self.safety_label.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self.safety_label)
+        splitter = QSplitter()
+        layout.addWidget(splitter, 1)
+        self.setCentralWidget(root)
+
+        left = QWidget()
+        left_layout = QVBoxLayout(left)
+        left_layout.addWidget(QLabel('GROUPS'))
+        self.group_list = QListWidget()
+        self.group_list.currentTextChanged.connect(self.select_group)
+        left_layout.addWidget(self.group_list)
+        self.add_group_button = QPushButton('+ New Group')
+        self.add_group_button.clicked.connect(self.add_group)
+        left_layout.addWidget(self.add_group_button)
+        self.delete_group_button = QPushButton('Delete Group')
+        self.delete_group_button.clicked.connect(self.remove_selected_group)
+        left_layout.addWidget(self.delete_group_button)
+        splitter.addWidget(left)
+
+        middle = QWidget()
+        middle_layout = QVBoxLayout(middle)
+        middle_layout.addWidget(QLabel('CONNECTIONS'))
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText('Search alias, host, or user…')
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.textChanged.connect(self.filter_connections)
+        middle_layout.addWidget(self.search_input)
+        self.connection_list = QListWidget()
+        self.connection_list.currentItemChanged.connect(self.show_details)
+        self.connection_list.itemDoubleClicked.connect(self.edit_connection)
+        middle_layout.addWidget(self.connection_list)
+        self.empty_label = QLabel('No connections. Add one to get started.')
+        self.empty_label.setWordWrap(True)
+        middle_layout.addWidget(self.empty_label)
+        splitter.addWidget(middle)
+
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.addWidget(QLabel('DETAILS'))
+        self.detail_label = QLabel('Select a connection to view details.')
+        self.detail_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.detail_label.setWordWrap(True)
+        self.detail_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        right_layout.addWidget(self.detail_label)
+        self.identity_status_label = QLabel()
+        self.identity_status_label.setWordWrap(True)
+        right_layout.addWidget(self.identity_status_label)
+        self.last_connected_label = QLabel('Never launched')
+        self.last_connected_label.setWordWrap(True)
+        right_layout.addWidget(self.last_connected_label)
+        right_layout.addStretch()
+        self.edit_button = QPushButton('Edit')
+        self.edit_button.clicked.connect(self.edit_connection)
+        self.delete_button = QPushButton('Delete')
+        self.delete_button.clicked.connect(self.remove_connection)
+        self.connect_button = QPushButton('Connect')
+        self.connect_button.clicked.connect(self.connect_ssh)
+        self.test_button = QPushButton('Test Connection')
+        self.test_button.clicked.connect(self.test_ssh)
+        self.validate_button = QPushButton('Validate Config')
+        self.validate_button.clicked.connect(self.validate_ssh_config)
+        self.validate_button.setToolTip('Evaluates the config without opening an SSH session. Match exec may run local commands.')
+        self.duplicate_button = QPushButton('Duplicate')
+        self.duplicate_button.clicked.connect(self.duplicate_connection)
+        self.rename_button = QPushButton('Rename')
+        self.rename_button.clicked.connect(self.rename_connection)
+        self.agent_button = QPushButton('SSH Agent Status')
+        self.agent_button.clicked.connect(self.show_agent_status)
+        actions = QGridLayout()
+        for index, button in enumerate((self.edit_button, self.delete_button, self.duplicate_button,
+                                        self.rename_button, self.validate_button, self.agent_button,
+                                        self.test_button, self.connect_button)):
+            actions.addWidget(button, index // 2, index % 2)
+        right_layout.addLayout(actions)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(right)
+        splitter.addWidget(scroll)
+        splitter.setSizes([200, 400, 360])
+        self.setup_menus()
+        self.refresh_data()
+
+    def setup_menus(self):
+        file_menu = self.menuBar().addMenu('&File')
+        self.import_action = QAction('Import Connections…', self)
+        self.import_action.setShortcut(QKeySequence.StandardKey.Open)
+        self.import_action.triggered.connect(self.import_connection_list)
+        file_menu.addAction(self.import_action)
+        export_action = QAction('Export Connections…', self)
+        export_action.setShortcut(QKeySequence.StandardKey.SaveAs)
+        export_action.triggered.connect(self.export_connection_list)
+        file_menu.addAction(export_action)
+        file_menu.addSeparator()
+        quit_action = QAction('Quit', self)
+        quit_action.setMenuRole(QAction.MenuRole.QuitRole)
+        quit_action.setShortcut(QKeySequence.StandardKey.Quit)
+        quit_action.triggered.connect(self.close)
+        file_menu.addAction(quit_action)
+        help_menu = self.menuBar().addMenu('&Help')
+        about_action = QAction(f'About {APP_NAME}', self)
+        about_action.setMenuRole(QAction.MenuRole.AboutRole)
+        about_action.triggered.connect(self.show_about)
+        help_menu.addAction(about_action)
+
+    def show_about(self):
+        QMessageBox.about(self, f'About {APP_NAME}',
+                          f'{APP_NAME} {APP_VERSION}\n\n{APP_DESCRIPTION}\n\nUses the system OpenSSH client.')
+
+    def current_connection(self):
+        item = self.connection_list.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item else None
+
+    def refresh_data(self):
+        connections, config_hash = read_connections_snapshot(self.config_path)
+        data = group_service.load_group_data(self.groups_path)
+        self.edit_error = ('Read-only mode: SSH config editing is disabled.' if self.read_only
+                           else get_config_edit_error(self.config_path))
+        self.new_button.setEnabled(self.edit_error is None)
+        self.import_button.setEnabled(self.edit_error is None)
+        self.import_action.setEnabled(self.edit_error is None)
+        self.safety_label.setText(self.edit_error or '')
+        self.safety_label.setVisible(self.edit_error is not None)
+        for connection in connections:
+            connection.group = data['assignments'].get(connection.alias, 'Ungrouped')
+        self.config_hash = config_hash
+        self.connections = connections
+        self.groups = data['groups']
+        if self.selected_group not in ['All Connections', 'Ungrouped', *self.groups]:
+            self.selected_group = 'All Connections'
+        self.group_list.blockSignals(True)
+        self.group_list.clear()
+        self.group_list.addItems(['All Connections', *self.groups, 'Ungrouped'])
+        self.group_list.setCurrentRow(['All Connections', *self.groups, 'Ungrouped'].index(self.selected_group))
+        self.group_list.blockSignals(False)
+        self.delete_group_button.setEnabled(self.selected_group not in group_service.RESERVED_GROUPS)
+        self.filter_connections()
+        self.statusBar().showMessage(f'{len(connections)} connections · System appearance')
+
+    def reload(self):
+        try:
+            self.refresh_data()
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to reload', error)
+
+    def report_error(self, title, error):
+        if isinstance(error, ConfigChangedError):
+            QMessageBox.warning(self, "SSH Config Changed", str(error))
+            self.reload()
+            return
+        if isinstance(error, BaseException):
+            log_failure(title, error)
+        QMessageBox.critical(self, title, str(error))
+
+    def select_group(self, name):
+        self.selected_group = name
+        self.delete_group_button.setEnabled(name not in group_service.RESERVED_GROUPS)
+        self.filter_connections()
+
+    def filter_connections(self):
+        selected = self.current_connection()
+        alias = selected.alias if selected else None
+        query = self.search_input.text().casefold().strip()
+        self.connection_list.clear()
+        for connection in self.connections:
+            if self.selected_group != 'All Connections' and connection.group != self.selected_group:
+                continue
+            if query not in ' '.join((connection.alias, connection.hostname, connection.username)).casefold():
+                continue
+            item = QListWidgetItem(f'{connection.alias}\n{connection.username + "@" if connection.username else ""}{connection.hostname or "(inherited hostname)"}')
+            item.setData(Qt.ItemDataRole.UserRole, connection)
+            self.connection_list.addItem(item)
+            if connection.alias == alias:
+                self.connection_list.setCurrentItem(item)
+        self.empty_label.setVisible(self.connection_list.count() == 0)
+        self.empty_label.setText('No matching connections.' if query or self.selected_group != 'All Connections' else 'No connections. Add one to get started.')
+        self.show_details()
+
+    def show_details(self, *args):
+        connection = self.current_connection()
+        self.edit_button.setEnabled(connection is not None and self.edit_error is None)
+        self.delete_button.setEnabled(connection is not None and self.edit_error is None)
+        self.duplicate_button.setEnabled(connection is not None and self.edit_error is None)
+        self.rename_button.setEnabled(connection is not None and self.edit_error is None)
+        self.validate_button.setEnabled(connection is not None)
+        self.connect_button.setEnabled(connection is not None)
+        self.test_button.setEnabled(connection is not None)
+        if connection is None:
+            self.detail_label.setText('Select a connection to view details.')
+            self.last_connected_label.setText('Never launched')
+            self.identity_status_label.clear()
+            return
+        self.identity_status_label.setText('\n'.join([get_identity_status(connection.identity_file),
+            *validate_private_key_path(connection.identity_file)]))
+        try:
+            timestamp = get_last_launched(connection.alias, self.history_path)
+            self.last_connected_label.setText(f'Last launched (UTC): {timestamp}' if timestamp else 'Never launched')
+        except (OSError, ValueError, RuntimeError) as error:
+            self.last_connected_label.setText(f'History unavailable: {error}')
+        self.detail_label.setText(
+            f'{connection.alias}\n\nHost: {connection.hostname or "Inherited / alias"}'
+            f'\nUser: {connection.username or "Default"}\nPort: {connection.port}'
+            f'\nKey: {connection.identity_file or "Default"}\nGroup: {connection.group}'
+            '\n\nValues shown are from this Host block; SSH defaults may also apply.')
+
+    def connect_ssh(self):
+        self.open_terminal(False)
+
+    def validate_ssh_config(self):
+        connection = self.current_connection()
+        if connection is None:
+            return
+        try:
+            settings = get_effective_ssh_config(connection.alias, self.config_path)
+            identities = '\n'.join(settings.get('identityfile', [])) or 'OpenSSH defaults / ssh-agent'
+            QMessageBox.information(self, 'SSH Configuration Valid',
+                f"Alias: {connection.alias}\n\n"
+                f"Hostname: {settings.get('hostname', ['Not configured'])[0]}\n"
+                f"Username: {settings.get('user', ['Not configured'])[0]}\n"
+                f"Port: {settings.get('port', ['22'])[0]}\nIdentity files:\n{identities}\n\n"
+                'OpenSSH successfully evaluated this configuration.\n'
+                'This does not test server reachability or authentication.')
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('SSH Configuration Error', error)
+
+    def test_ssh(self):
+        self.open_terminal(True)
+
+    def open_terminal(self, test_connection: bool):
+        connection = self.current_connection()
+        if connection is None:
+            return
+        try:
+            launch_ssh_terminal(connection, self.config_path, test_connection=test_connection)
+            self.statusBar().showMessage('Terminal opened. Authentication and results appear there.')
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('SSH Test Error' if test_connection else 'SSH Connection Error', error)
+            return
+        try:
+            record_connection_launch(connection.alias, self.history_path)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Terminal opened, but history could not be saved', error)
+        self.show_details()
+
+    def show_agent_status(self):
+        status = get_agent_status()
+        QMessageBox.information(self, 'SSH Agent Status', status['message'])
+
+    def duplicate_connection(self):
+        connection = self.current_connection()
+        if connection is None or self.edit_error:
+            return
+        duplicate = deepcopy(connection)
+        aliases = {c.alias.casefold() for c in self.connections}
+        duplicate.alias = connection.alias + '-copy'
+        suffix = 2
+        while duplicate.alias.casefold() in aliases:
+            duplicate.alias = f'{connection.alias}-copy-{suffix}'
+            suffix += 1
+        self.open_connection_dialog(duplicate, duplicate=True, source_alias=connection.alias)
+
+    def rename_connection(self):
+        connection = self.current_connection()
+        if connection is None or self.edit_error:
+            return
+        name, accepted = QInputDialog.getText(self, 'Rename Connection',
+            'New alias (references in other SSH options are not renamed):', text=connection.alias)
+        if not accepted or name.strip() == connection.alias:
+            return
+        try:
+            rename_managed_connection(connection.alias, name.strip(), self.config_path,
+                                      self.groups_path, self.history_path, expected_hash=self.config_hash)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Rename Connection', error)
+        self.reload()
+
+    def export_connection_list(self):
+        path, _ = QFileDialog.getSaveFileName(self, 'Export SSH Connections',
+                                             'ssh-manager-connections.json', 'JSON Files (*.json)')
+        if not path:
+            return
+        try:
+            if Path(path).resolve() in {self.config_path.resolve(),
+                                      *(p.resolve() for p in (self.groups_path, self.history_path) if p is not None)}:
+                raise ValueError('Choose a separate export file, not your config or metadata file.')
+            export_connections(self.connections, Path(path))
+            QMessageBox.information(self, 'Export Complete',
+                'Connection records exported. This file contains hostnames, usernames and key paths; keep it private.')
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Export Error', error)
+
+    def import_connection_list(self):
+        if self.edit_error:
+            return
+        path, _ = QFileDialog.getOpenFileName(self, 'Import SSH Connections', str(Path.home()), 'JSON Files (*.json)')
+        if not path:
+            return
+        try:
+            added, skipped = import_into_config(Path(path), self.config_path, self.groups_path, expected_hash=self.config_hash)
+            QMessageBox.information(self, 'Import Complete', f'Imported: {added}\nSkipped existing aliases: {skipped}')
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Import Error', error)
+        self.reload()
+
+    def add_connection(self):
+        self.open_connection_dialog()
+
+    def edit_connection(self, *args):
+        connection = self.current_connection()
+        if connection:
+            self.open_connection_dialog(connection)
+
+    def open_connection_dialog(self, existing=None, *, duplicate=False, source_alias=None):
+        if self.edit_error:
+            self.report_error('Read-only SSH config', self.edit_error)
+            return
+        dialog = ConnectionDialog(self.groups, existing, self, duplicate=duplicate)
+        if duplicate:
+            dialog.setWindowTitle('Duplicate Connection')
+        if existing is None and self.selected_group in self.groups:
+            dialog.group_input.setCurrentText(self.selected_group)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        connection = dialog.get_connection()
+        try:
+            # Re-read before creation so a stale list cannot silently turn Add into Edit.
+            aliases = [c.alias.casefold() for c in read_connections(self.config_path)]
+            if (existing is None or duplicate) and connection.alias.casefold() in aliases:
+                raise ValueError('That alias already exists. Select it and choose Edit.')
+            if existing is not None and not duplicate and connection.alias.casefold() not in aliases:
+                raise ValueError('That alias was removed externally. Refresh before editing.')
+            data = group_service.load_group_data(self.groups_path)
+            if connection.group != 'Ungrouped' and connection.group not in data['groups']:
+                raise ValueError('That group was removed externally. Refresh before saving.')
+            if duplicate:
+                duplicate_connection(source_alias, connection, self.config_path, expected_hash=self.config_hash)
+            else:
+                save_connection(connection, self.config_path, expected_hash=self.config_hash)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to save connection', error)
+            return
+        try:
+            group_service.assign_group(connection.alias, connection.group, self.groups_path)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Connection saved, but group assignment failed', error)
+        self.reload()
+
+    def remove_connection(self):
+        if self.edit_error:
+            self.report_error('Read-only SSH config', self.edit_error)
+            return
+        connection = self.current_connection()
+        if connection is None:
+            return
+        answer = QMessageBox.question(self, 'Delete connection', f"Delete '{connection.alias}' from the SSH config?",
+                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                      QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            delete_connection(connection.alias, self.config_path, expected_hash=self.config_hash)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to delete connection', error)
+            return
+        try:
+            group_service.assign_group(connection.alias, 'Ungrouped', self.groups_path)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Connection deleted, but group cleanup failed', error)
+        self.reload()
+
+    def add_group(self):
+        name, accepted = QInputDialog.getText(self, 'New Group', 'Group name:')
+        if not accepted:
+            return
+        try:
+            group_service.create_group(name.strip(), self.groups_path)
+            self.selected_group = name.strip()
+            self.refresh_data()
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to create group', error)
+
+    def remove_selected_group(self):
+        group = self.selected_group
+        if group in group_service.RESERVED_GROUPS:
+            return
+        answer = QMessageBox.question(self, 'Delete Group', f"Delete group '{group}'?\nConnections will move to Ungrouped.",
+                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                      QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            group_service.delete_group(group, self.groups_path)
+            self.selected_group = 'All Connections'
+            self.refresh_data()
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to delete group', error)

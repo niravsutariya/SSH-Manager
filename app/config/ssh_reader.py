@@ -1,0 +1,44 @@
+import hashlib
+from pathlib import Path
+
+from app.config.ssh_parser import parse_config
+from app.models.connection import SSHConnection
+
+MANAGED_OPTIONS = {"hostname", "user", "port", "identityfile"}
+
+
+def first_value(options: dict[str, list[str]], key: str, default: str = "") -> str:
+    return options.get(key, [default])[0]
+
+
+def read_connections(config_path: Path) -> list[SSHConnection]:
+    """Read explicit local fields, not effective Include/Match/default values."""
+    return read_connections_snapshot(config_path)[0]
+
+
+def read_connections_snapshot(config_path: Path):
+    try:
+        content = config_path.read_bytes()
+    except FileNotFoundError:
+        return [], None
+    connections = []
+    for block in parse_config(content.decode("utf-8")):
+        if not block.is_simple_alias:
+            continue
+        options = block.options
+        try:
+            port = int(first_value(options, "port", "22"))
+        except ValueError as error:
+            raise ValueError(f"Invalid port for {block.patterns[0]}") from error
+        if not 1 <= port <= 65535:
+            raise ValueError(f"Invalid port for {block.patterns[0]}")
+        connections.append(SSHConnection(
+            alias=block.patterns[0],
+            hostname=first_value(options, "hostname"),
+            username=first_value(options, "user"),
+            port=port,
+            identity_file=first_value(options, "identityfile"),
+            extra_options={key: values for key, values in block.raw_options.items()
+                           if key not in MANAGED_OPTIONS},
+        ))
+    return connections, hashlib.sha256(content).hexdigest()

@@ -7,3 +7,11 @@ build/
 dist/
 *.egg-info/
 .ssh/
+examples/*.groups.json
+examples/*.history.json
+*.spec
+!scripts/ssh_manager.spec
+*.log
+
+.vscode/
+*.ssh-manager.lock

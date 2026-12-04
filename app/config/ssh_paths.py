@@ -2,7 +2,7 @@ from pathlib import Path
 
 from platformdirs import user_config_path
 
-APP_NAME = "SSH Manager"
+from app import APP_NAME
 
 
 def get_ssh_directory() -> Path:
