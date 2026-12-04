@@ -48,7 +48,7 @@ def build_ssh_arguments(connection: SSHConnection, config_path: Path,
         raise ValueError('Invalid SSH alias.')
     if type(connection.port) is not int or not 1 <= connection.port <= 65535:
         raise ValueError('Port must be an integer between 1 and 65535.')
-    for value in (connection.username, connection.identity_file):
+    for value in (connection.username, *connection.identities()):
         if any(ord(char) < 32 or ord(char) == 127 for char in value):
             raise ValueError('SSH fields cannot contain control characters.')
     config_path = config_path.expanduser().absolute()
@@ -59,9 +59,11 @@ def build_ssh_arguments(connection: SSHConnection, config_path: Path,
                  '-F', str(config_path)]
     # Let OpenSSH resolve user and port from Host, Include, Match and defaults.
     # The reader's fallback port=22 is not necessarily the effective port.
-    if connection.identity_file:
+    if connection.identities():
         # OpenSSH expands ~ and config tokens itself; no shell expansion is needed.
-        arguments.extend(['-i', connection.identity_file, '-o', 'IdentitiesOnly=yes'])
+        for identity in connection.identities():
+            arguments.extend(['-i', identity])
+        arguments.extend(['-o', 'IdentitiesOnly=yes'])
     arguments.append(connection.alias)
     if remote_command is not None:
         if '\x00' in remote_command:

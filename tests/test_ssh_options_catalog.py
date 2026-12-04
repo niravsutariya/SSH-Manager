@@ -1,0 +1,23 @@
+from app.config.ssh_options import SSH_OPTIONS
+from app.ui.ssh_options_editor import CATALOG, EXCLUDED
+
+
+def test_requested_catalog_coverage():
+    requested = '''AddKeysToAgent AddressFamily BatchMode BindAddress BindInterface CanonicalDomains
+CanonicalizeFallbackLocal CanonicalizeHostname CanonicalizeMaxDots CanonicalizePermittedCNAMEs
+CASignatureAlgorithms CertificateFile ChannelTimeout CheckHostIP Ciphers ClearAllForwardings Compression
+ConnectionAttempts ConnectTimeout ControlMaster ControlPath ControlPersist DynamicForward EnableEscapeCommandline
+EnableSSHKeysign EscapeChar ExitOnForwardFailure FingerprintHash ForkAfterAuthentication ForwardAgent ForwardX11
+ForwardX11Timeout ForwardX11Trusted GatewayPorts GlobalKnownHostsFile GSSAPIAuthentication GSSAPIDelegateCredentials
+HashKnownHosts HostbasedAcceptedAlgorithms HostbasedAuthentication HostKeyAlgorithms HostKeyAlias IdentitiesOnly
+IdentityAgent IgnoreUnknown Include IPQoS KbdInteractiveAuthentication KbdInteractiveDevices KexAlgorithms
+KnownHostsCommand LocalCommand LogLevel LogVerbose MACs NoHostAuthenticationForLocalhost
+NoHostAuthenticationForProxyCommand NumberOfPasswordPrompts ObscureKeystrokeTiming PasswordAuthentication
+PermitLocalCommand PermitRemoteOpen PKCS11Provider PreferredAuthentications ProxyCommand ProxyJump ProxyUseFdpass
+PubkeyAcceptedAlgorithms PubkeyAuthentication RekeyLimit RemoteCommand RequestTTY RequiredRSASize RevokedHostKeys
+SecurityKeyProvider SendEnv ServerAliveCountMax ServerAliveInterval SessionType SetEnv StdinNull StreamLocalBindMask
+StreamLocalBindUnlink StrictHostKeyChecking SyslogFacility Tag TCPKeepAlive Tunnel TunnelDevice UpdateHostKeys
+UseKeychain UserKnownHostsFile VerifyHostKeyDNS VisualHostKey XAuthLocation'''.split()
+    assert set(requested) <= SSH_OPTIONS.keys()
+    assert {name.lower() for name in requested} - {'include'} <= CATALOG.keys()
+    assert 'include' in EXCLUDED

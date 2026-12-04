@@ -1,16 +1,21 @@
 from copy import deepcopy
 from pathlib import Path
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QGridLayout, QLabel,
-    QLineEdit, QMessageBox, QSpinBox, QVBoxLayout, QPushButton, QFileDialog, QWidget, QHBoxLayout,
+    QWidgetAction, QStyle, QMenu, QLineEdit, QMessageBox, QSpinBox, QVBoxLayout, QPushButton, QFileDialog, QWidget, QHBoxLayout,
 )
 from app.config.ssh_writer import validate_connection
 from app.models.connection import SSHConnection
 from app.services.agent_service import get_identity_status
+from app.ui.ssh_options_editor import SSHOptionsEditor
+
+
+from app.ui.icon_library import ICONS, connection_icon
 
 
 class ConnectionDialog(QDialog):
+    changed = Signal(bool)
     def __init__(self, groups: list[str], connection: SSHConnection | None = None, parent=None, *, duplicate=False, embedded=False):
         super().__init__(parent)
         self.embedded = embedded
@@ -30,34 +35,57 @@ class ConnectionDialog(QDialog):
         self.port_input = QSpinBox()
         self.port_input.setRange(1, 65535)
         self.port_input.setValue(22)
-        self.identity_input = QLineEdit()
-        self.identity_input.setPlaceholderText('~/.ssh/id_ed25519 (optional)')
-        self.browse_key_button = QPushButton('Browse…')
-        self.browse_key_button.clicked.connect(self.browse_private_key)
-        identity_row = QHBoxLayout()
-        identity_row.addWidget(self.identity_input)
-        identity_row.addWidget(self.browse_key_button)
-        self.identity_status = QLabel()
-        self.identity_status.setWordWrap(True)
-        self.identity_status.setProperty('role', 'muted')
-        self.identity_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.group = connection.group if connection else 'Ungrouped'
+        self.identity_rows = []
         identity_container = QWidget()
-        identity_layout = QVBoxLayout(identity_container)
-        identity_layout.setContentsMargins(0, 0, 0, 0)
-        identity_layout.addLayout(identity_row)
-        identity_layout.addWidget(self.identity_status)
-        self.identity_input.textChanged.connect(self.update_identity_status)
-        self.group_input = QComboBox()
-        self.group_input.setMinimumWidth(145)
-        self.group_input.addItem('No group', 'Ungrouped')
-        for group in groups:
-            self.group_input.addItem(group, group)
+        self.identity_layout = QVBoxLayout(identity_container)
+        self.identity_layout.setContentsMargins(0, 0, 0, 0)
+        for value in (connection.identities() if connection else []) or ['']:
+            self.add_identity(value)
+        self.add_identity_button = QPushButton('+ Add identity')
+        self.add_identity_button.clicked.connect(lambda: self.add_identity())
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(12)
+        self.icon_name = connection.icon if connection else ''
+        self.icon_button = QPushButton()
+        self.icon_button.setFixedSize(40, 36)
+        self.icon_button.setIconSize(QSize(24, 24))
+        self.icon_button.setAccessibleName('Choose connection icon')
+        self.icon_button.setToolTip('Choose connection icon')
+        menu = QMenu(self.icon_button)
+        grid_widget = QWidget(menu)
+        grid = QGridLayout(grid_widget)
+        grid.setContentsMargins(8, 8, 8, 8)
+        grid.setSpacing(4)
+        names = ['', *(name for category in ICONS.values() for name in category)]
+        for index, name in enumerate(names):
+            choice = QPushButton()
+            choice.setFixedSize(36, 36)
+            choice.setIconSize(QSize(24, 24))
+            choice.setIcon(connection_icon(name) if name else
+                           self.style().standardIcon(QStyle.StandardPixmap.SP_DialogCancelButton))
+            description = name.replace('-', ' ').title() if name else 'Remove icon'
+            choice.setToolTip(description)
+            choice.setAccessibleName(description)
+            choice.clicked.connect(lambda checked=False, name=name: (self.set_icon(name), menu.close()))
+            grid.addWidget(choice, index // 4, index % 4)
+        action = QWidgetAction(menu)
+        action.setDefaultWidget(grid_widget)
+        menu.addAction(action)
+        self.icon_button.clicked.connect(lambda: menu.exec(
+            self.icon_button.mapToGlobal(self.icon_button.rect().bottomLeft())))
+        self.icon_button.setIcon(connection_icon(self.icon_name) if self.icon_name else
+                                 self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon))
+        alias_row = QWidget()
+        alias_layout = QHBoxLayout(alias_row)
+        alias_layout.setContentsMargins(0, 0, 0, 0)
+        alias_layout.addWidget(self.icon_button)
+        alias_layout.addWidget(self.alias_input)
         heading = QLabel(self.windowTitle())
         heading.setObjectName('editorTitle')
-        layout.addWidget(heading)
+        if not connection or duplicate:
+            layout.addWidget(heading)
 
         fields = QGridLayout()
         fields.setHorizontalSpacing(10)
@@ -67,8 +95,7 @@ class ConnectionDialog(QDialog):
         fields.setColumnStretch(2, 1)
         self.port_input.setMinimumWidth(90)
         for text, widget, row, column, span in (
-            ('Alias', self.alias_input, 0, 0, 2),
-            ('Group', self.group_input, 0, 2, 1),
+            ('Alias', alias_row, 0, 0, 3),
             ('Username', self.username_input, 2, 0, 1),
             ('Hostname', self.hostname_input, 2, 1, 1),
             ('Port', self.port_input, 2, 2, 1),
@@ -86,38 +113,95 @@ class ConnectionDialog(QDialog):
         layout.addWidget(identity_heading)
         self.identity_input.setAccessibleName('Private key')
         layout.addWidget(identity_container)
-        if self.extra_options:
-            preserved = QLabel('Additional SSH options are preserved when saving.')
-            preserved.setProperty('role', 'muted')
-            layout.addWidget(preserved)
+        layout.addWidget(self.add_identity_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.options_editor = SSHOptionsEditor(self.extra_options)
+        layout.addWidget(self.options_editor)
         layout.addStretch()
         if connection:
             self.alias_input.setText(connection.alias)
-            self.alias_input.setReadOnly(not duplicate)
+            self.alias_input.setReadOnly(False)
             self.hostname_input.setText(connection.hostname)
             self.username_input.setText(connection.username)
             self.port_input.setValue(connection.port)
-            self.identity_input.setText(connection.identity_file)
-            self.group_input.setCurrentIndex(max(0, self.group_input.findData(connection.group)))
-            if not duplicate:
-                self.alias_input.setToolTip('Use the Rename action to change this alias.')
         buttons = self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Save).setProperty('role', 'primary')
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
-        tab_order = [self.alias_input, self.group_input, self.username_input,
+        tab_order = [self.alias_input, self.username_input,
                      self.hostname_input, self.port_input, self.identity_input,
                      self.browse_key_button, buttons.button(QDialogButtonBox.StandardButton.Save),
                      buttons.button(QDialogButtonBox.StandardButton.Cancel)]
         for previous, following in zip(tab_order, tab_order[1:]):
             self.setTabOrder(previous, following)
         self.update_identity_status()
+        self.baseline = self.get_connection()
+        self.new_record = connection is None or duplicate
+        for field in (self.alias_input, self.hostname_input, self.username_input, self.identity_input):
+            field.textChanged.connect(self.update_dirty)
+        self.port_input.valueChanged.connect(self.update_dirty)
+        self.options_editor.changed.connect(self.update_dirty)
+        self.update_dirty()
 
-    def browse_private_key(self):
+    def is_dirty(self):
+        return self.new_record or self.get_connection() != self.baseline
+
+    def update_dirty(self, *args):
+        dirty = self.is_dirty()
+        self.buttons.button(QDialogButtonBox.StandardButton.Save).setEnabled(dirty)
+        self.changed.emit(dirty)
+
+    def set_icon(self, name):
+        self.icon_name = name
+        self.icon_button.setIcon(connection_icon(name) if name else
+                                 self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon))
+        self.update_dirty()
+
+    def add_identity(self, value=''):
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout()
+        field = QLineEdit(value)
+        field.setPlaceholderText('~/.ssh/id_ed25519 (optional)')
+        field.setAccessibleName('Identity file')
+        browse = QPushButton('Browse…')
+        browse.clicked.connect(lambda: self.browse_private_key(field))
+        remove = QPushButton('−')
+        remove.setAccessibleName('Remove identity')
+        remove.setToolTip('Remove identity')
+        remove.clicked.connect(lambda: self.remove_identity(container))
+        row.addWidget(field)
+        row.addWidget(browse)
+        row.addWidget(remove)
+        status = QLabel()
+        status.setWordWrap(True)
+        status.setProperty('role', 'muted')
+        status.setTextFormat(Qt.TextFormat.PlainText)
+        field.textChanged.connect(lambda: status.setText(get_identity_status(field.text())))
+        field.textChanged.connect(lambda: self.update_dirty() if hasattr(self, 'baseline') else None)
+        status.setText(get_identity_status(value))
+        layout.addLayout(row)
+        layout.addWidget(status)
+        self.identity_layout.addWidget(container)
+        self.identity_rows.append((container, field))
+        if len(self.identity_rows) == 1:
+            self.identity_input, self.browse_key_button, self.identity_status = field, browse, status
+        if hasattr(self, 'baseline'):
+            field.setFocus()
+            self.update_dirty()
+
+    def remove_identity(self, container):
+        self.identity_rows = [(row, field) for row, field in self.identity_rows if row is not container]
+        self.identity_layout.removeWidget(container)
+        container.deleteLater()
+        self.update_dirty()
+
+    def browse_private_key(self, field=None):
+        field = field if field is not None else self.identity_input
         path, _ = QFileDialog.getOpenFileName(self, 'Select Private Key', str(Path.home() / '.ssh'), 'All Files (*)')
         if path:
-            self.identity_input.setText(path)
+            field.setText(path)
 
     def update_identity_status(self):
         self.identity_status.setText(get_identity_status(self.identity_input.text()))
@@ -126,12 +210,14 @@ class ConnectionDialog(QDialog):
         return SSHConnection(
             alias=self.alias_input.text().strip(), hostname=self.hostname_input.text().strip(),
             username=self.username_input.text().strip(), port=self.port_input.value(),
-            identity_file=self.identity_input.text(), group=self.group_input.currentData(),
-            extra_options=deepcopy(self.extra_options),
+            identity_file=next((field.text() for _, field in self.identity_rows if field.text()), ""),
+            identity_files=[field.text() for _, field in self.identity_rows if field.text()], group=self.group,
+            extra_options=self.options_editor.options(), icon=self.icon_name,
         )
 
     def accept(self):
         try:
+            self.options_editor.validate_keys()
             validate_connection(self.get_connection())
         except ValueError as error:
             QMessageBox.warning(self, 'Invalid connection', str(error))

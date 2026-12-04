@@ -47,6 +47,12 @@ def glass_stylesheet(dark: bool) -> str:
         QListWidget#compactConnections::item {{ padding: 4px 6px; margin: 1px 0; border-radius: 6px; }}
         QToolButton {{ background: transparent; color: {muted}; border: none; padding: 3px 6px; }}
         QToolButton:hover {{ background: {hover}; border-radius: 6px; }}
+        QToolButton#groupToggle {{ padding: 4px; border-radius: 4px; }}
+        QToolButton#groupToggle:hover {{ background: {hover}; }}
+        QToolButton#groupToggle:pressed {{ background: {selection}; }}
+        QToolButton#groupToggle:focus {{ border: 1px solid #648ed7; }}
+        QToolTip {{ background: {start}; color: {text}; border: 1px solid {muted};
+                    border-radius: 4px; padding: 2px 5px; font-size: 11px; }}
         QListWidget::item:focus {{ border: 1px solid #648ed7; }}
         QLineEdit, QSpinBox, QComboBox {{ background: {field}; border: 1px solid {border}; border-radius: 9px; padding: 8px; selection-background-color: #4276c6; }}
         QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid #648ed7; }}

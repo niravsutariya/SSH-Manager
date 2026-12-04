@@ -7,7 +7,7 @@ from app.services.logging_service import log_failure
 from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSplitter,
-    QVBoxLayout, QWidget, QFileDialog, QGridLayout, QScrollArea, QApplication, QStackedWidget, QMenu, QStyle,
+    QVBoxLayout, QWidget, QFileDialog, QGridLayout, QScrollArea, QApplication, QStackedWidget, QMenu, QStyle, QToolButton,
 )
 from app.config.ssh_reader import read_connections, read_connections_snapshot
 from app.config.ssh_writer import ConfigChangedError
@@ -18,6 +18,7 @@ from app.services.legacy_group_service import get_groups_file, load_group_data a
 from app.services.file_version_service import get_file_hash
 from app.services.ssh_service import launch_ssh_terminal, get_effective_ssh_config
 from app.ui.dialogs.connection_dialog import ConnectionDialog
+from app.ui.icon_library import connection_icon
 from app.ui.theme import apply_glass_theme
 from app.ui.group_details import GroupDetails
 from app.ui.connection_sidebar import ConnectionSidebar
@@ -41,6 +42,7 @@ class MainWindow(QMainWindow):
         self.editor = None
         self.connections = []
         self.groups = []
+        self.collapsed_groups = set()
         self.selected_group = 'All Connections'
         self.setWindowTitle(f'{APP_NAME} {APP_VERSION}')
         self.resize(1180, 740)
@@ -116,6 +118,8 @@ class MainWindow(QMainWindow):
         self.sidebar = left
         self.connection_list = ConnectionSidebar()
         self.connection_list.move_requested.connect(self.move_sidebar_item)
+        self.connection_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.connection_list.customContextMenuRequested.connect(self.show_connection_menu)
         self.connection_list.setObjectName('compactConnections')
         self.connection_list.setIconSize(QSize(16, 16))
         self.connection_list.currentItemChanged.connect(self.show_details)
@@ -155,29 +159,24 @@ class MainWindow(QMainWindow):
         right_layout.addStretch()
         self.edit_button = QPushButton('Edit')
         self.edit_button.clicked.connect(self.edit_connection)
-        self.delete_button = QPushButton('Delete')
+        self.delete_button = QAction('Delete')
         self.delete_button.setProperty('role', 'danger')
-        self.delete_button.clicked.connect(self.remove_connection)
-        self.connect_button = QPushButton('Connect')
+        self.delete_button.triggered.connect(self.remove_connection)
+        self.connect_button = QAction('Connect')
         self.connect_button.setProperty('role', 'primary')
-        self.connect_button.clicked.connect(self.connect_ssh)
-        self.test_button = QPushButton('Test Connection')
-        self.test_button.clicked.connect(self.test_ssh)
-        self.validate_button = QPushButton('Validate Config')
-        self.validate_button.clicked.connect(self.validate_ssh_config)
+        self.connect_button.triggered.connect(self.connect_ssh)
+        self.test_button = QAction('Test Connection')
+        self.test_button.triggered.connect(self.test_ssh)
+        self.validate_button = QAction('Validate Config')
+        self.validate_button.triggered.connect(self.validate_ssh_config)
         self.validate_button.setToolTip('Evaluates the config without opening an SSH session. Match exec may run local commands.')
-        self.duplicate_button = QPushButton('Duplicate')
-        self.duplicate_button.clicked.connect(self.duplicate_connection)
-        self.rename_button = QPushButton('Rename')
-        self.rename_button.clicked.connect(self.rename_connection)
-        self.agent_button = QPushButton('SSH Agent Status')
-        self.agent_button.clicked.connect(self.show_agent_status)
-        actions = QGridLayout()
-        for index, button in enumerate((self.edit_button, self.delete_button, self.duplicate_button,
-                                        self.rename_button, self.validate_button, self.agent_button,
-                                        self.test_button, self.connect_button)):
-            actions.addWidget(button, index // 2, index % 2)
-        right_layout.addLayout(actions)
+        self.duplicate_button = QAction('Duplicate')
+        self.duplicate_button.triggered.connect(self.duplicate_connection)
+        self.rename_button = QAction('Rename')
+        self.rename_button.triggered.connect(self.rename_connection)
+        self.agent_button = QAction('SSH Agent Status')
+        self.agent_button.triggered.connect(self.show_agent_status)
+        self.edit_button.hide()
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(right)
@@ -191,7 +190,11 @@ class MainWindow(QMainWindow):
         self.group_scroll.setWidgetResizable(True)
         self.group_scroll.setWidget(self.group_details)
         self.detail_stack.addWidget(self.group_scroll)
-        splitter.addWidget(self.detail_stack)
+        detail_container = QWidget()
+        detail_layout = QVBoxLayout(detail_container)
+        detail_layout.setContentsMargins(0, 0, 0, 0)
+        detail_layout.addWidget(self.detail_stack)
+        splitter.addWidget(detail_container)
         splitter.setChildrenCollapsible(False)
         splitter.setSizes([280, 800])
         self.setup_menus()
@@ -199,6 +202,27 @@ class MainWindow(QMainWindow):
         apply_glass_theme(self, hints.colorScheme())
         hints.colorSchemeChanged.connect(self.update_appearance)
         self.refresh_data()
+
+    def show_connection_menu(self, position):
+        item = self.connection_list.itemAt(position)
+        if item is None:
+            return
+        connection = item.data(Qt.ItemDataRole.UserRole)
+        if connection is None:
+            return
+        alias = connection.alias
+        self.connection_list.setCurrentItem(item)
+        # Selection may be cancelled by the unsaved-changes prompt.
+        selected = self.current_connection()
+        if selected is None or selected.alias != alias:
+            return
+        menu = QMenu(self)
+        menu.addActions([self.connect_button, self.test_button, self.validate_button,
+                         self.agent_button])
+        menu.addSeparator()
+        menu.addActions([self.duplicate_button, self.rename_button, self.delete_button])
+        menu.exec(self.connection_list.viewport().mapToGlobal(position))
+        menu.deleteLater()
 
     def update_appearance(self, scheme):
         apply_glass_theme(self, scheme)
@@ -209,6 +233,9 @@ class MainWindow(QMainWindow):
         self.find_action.triggered.connect(self.focus_search)
         self.addAction(self.find_action)
         file_menu = self.menuBar().addMenu('&File')
+        self.save_action = file_menu.addAction('Save Connection', self.save_current_editor)
+        self.save_action.setShortcut(QKeySequence.StandardKey.Save)
+        self.save_action.setEnabled(False)
         self.import_action = QAction('Import Connections…', self)
         self.import_action.setShortcut(QKeySequence.StandardKey.Open)
         self.import_action.triggered.connect(self.import_connection_list)
@@ -247,6 +274,8 @@ class MainWindow(QMainWindow):
         return item.data(Qt.ItemDataRole.UserRole) if item else None
 
     def refresh_data(self):
+        if self.editor is not None and not self.editor.is_dirty():
+            self.close_editor(reload=False)
         connections, config_hash = read_connections_snapshot(self.config_path)
         data = group_service.load_group_data(self.config_path)
         if get_file_hash(self.config_path) != config_hash:
@@ -338,22 +367,36 @@ class MainWindow(QMainWindow):
             if group != 'Ungrouped' and (matches or not query):
                 heading = QListWidgetItem()
                 heading.setData(Qt.ItemDataRole.UserRole + 1, group)
-                heading.setSizeHint(QSize(0, 26))
+                heading.setSizeHint(QSize(0, 32))
                 self.connection_list.addItem(heading)
                 if alias is None and group == self.selected_group:
                     self.connection_list.setCurrentItem(heading)
+                header = QWidget()
+                header_layout = QHBoxLayout(header)
+                header_layout.setContentsMargins(5, 0, 4, 0)
                 label = QLabel(group)
                 label.setTextFormat(Qt.TextFormat.PlainText)
                 label.setProperty('role', 'groupHeading')
                 label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-                label.setContentsMargins(5, 0, 0, 0)
-                self.connection_list.setItemWidget(heading, label)
+                header_layout.addWidget(label, 1)
+                toggle = QToolButton()
+                toggle.setObjectName('groupToggle')
+                toggle.setFixedSize(18, 18)
+                toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+                toggle.setCheckable(True)
+                toggle.setChecked(group not in self.collapsed_groups)
+                self.update_group_toggle(toggle, group)
+                toggle.clicked.connect(lambda expanded, name=group, button=toggle:
+                                       self.toggle_sidebar_group(name, button))
+                header_layout.addWidget(toggle, 0, Qt.AlignmentFlag.AlignVCenter)
+                self.connection_list.setItemWidget(heading, header)
             for connection in matches:
-                item = QListWidgetItem(self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon), connection.alias)
+                item = QListWidgetItem(connection_icon(connection.icon), connection.alias)
                 item.setToolTip(f'{connection.alias}\n{connection.username}@{connection.hostname}')
                 item.setData(Qt.ItemDataRole.UserRole, connection)
                 item.setData(Qt.ItemDataRole.UserRole + 1, group)
                 self.connection_list.addItem(item)
+                item.setHidden(group in self.collapsed_groups)
                 visible += 1
                 if connection.alias == alias:
                     self.connection_list.setCurrentItem(item)
@@ -362,8 +405,28 @@ class MainWindow(QMainWindow):
         self.empty_label.setText('No matching connections.' if query else 'Add a connection to get started.')
         self.show_details()
 
+    def update_group_toggle(self, button, group):
+        expanded = group not in self.collapsed_groups
+        button.setChecked(expanded)
+        button.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
+        action = f"{'Collapse' if expanded else 'Expand'} {group}"
+        button.setToolTip(action)
+        button.setAccessibleName(action)
+
+    def toggle_sidebar_group(self, group, button):
+        if group in self.collapsed_groups:
+            self.collapsed_groups.remove(group)
+        else:
+            self.collapsed_groups.add(group)
+        for row in range(self.connection_list.count()):
+            item = self.connection_list.item(row)
+            if (item.data(Qt.ItemDataRole.UserRole) is not None and
+                    item.data(Qt.ItemDataRole.UserRole + 1) == group):
+                item.setHidden(group in self.collapsed_groups)
+        self.update_group_toggle(button, group)
+
     def move_sidebar_item(self, source, target, after):
-        if self.editor is not None or self.search_input.text().strip() or not self.authorize_config_edit():
+        if (self.editor is not None and self.editor.is_dirty()) or self.search_input.text().strip() or not self.authorize_config_edit():
             return
         try:
             if source[0] == 'group':
@@ -393,6 +456,32 @@ class MainWindow(QMainWindow):
             self.report_error('Unable to move sidebar item', error)
 
     def show_details(self, *args):
+        connection = self.current_connection()
+        same_editor = (self.editor is not None and self.editing_existing is not None and connection
+                       and connection.alias == self.editing_existing.alias)
+        if self.editor is not None and not same_editor:
+            target = self.connection_list.currentItem()
+            target_alias = connection.alias if connection else None
+            target_group = target.data(Qt.ItemDataRole.UserRole + 1) if target else None
+            if not self.leave_editor():
+                if self.editing_existing:
+                    self.connection_list.blockSignals(True)
+                    for row in range(self.connection_list.count()):
+                        record = self.connection_list.item(row).data(Qt.ItemDataRole.UserRole)
+                        if record and record.alias == self.editing_existing.alias:
+                            self.connection_list.setCurrentRow(row)
+                            break
+                    self.connection_list.blockSignals(False)
+                return
+            self.connection_list.blockSignals(True)
+            for row in range(self.connection_list.count()):
+                candidate = self.connection_list.item(row)
+                record = candidate.data(Qt.ItemDataRole.UserRole)
+                if ((record and record.alias == target_alias) or
+                    (not record and target_alias is None and candidate.data(Qt.ItemDataRole.UserRole + 1) == target_group)):
+                    self.connection_list.setCurrentRow(row)
+                    break
+            self.connection_list.blockSignals(False)
         item = self.connection_list.currentItem()
         if item:
             self.selected_group = item.data(Qt.ItemDataRole.UserRole + 1) or 'Ungrouped'
@@ -434,6 +523,10 @@ class MainWindow(QMainWindow):
             f'\nKey: {connection.identity_file or "Default"}'
             + (f'\nGroup: {connection.group}' if connection.group != 'Ungrouped' else '') +
             '\n\nValues shown are from this Host block; SSH defaults may also apply.')
+        if self.edit_error is None and self.editor is None:
+            self.open_connection_dialog(connection)
+        if self.editor is not None:
+            self.editor_dirty_changed(self.editor.is_dirty())
 
     def connect_ssh(self):
         self.open_terminal(False)
@@ -542,6 +635,8 @@ class MainWindow(QMainWindow):
         self.open_connection_dialog()
 
     def edit_connection(self, *args):
+        if self.editor is not None:
+            return
         connection = self.current_connection()
         if connection:
             self.open_connection_dialog(connection)
@@ -550,13 +645,11 @@ class MainWindow(QMainWindow):
         if self.edit_error:
             self.report_error('Read-only SSH config', self.edit_error)
             return
-        if not self.authorize_config_edit():
-            return
-        if self.editor is not None:
+        if self.editor is not None and not self.leave_editor():
             return
         self.editor = ConnectionDialog(self.groups, existing, self, duplicate=duplicate, embedded=True)
         if existing is None and self.selected_group in self.groups:
-            self.editor.group_input.setCurrentText(self.selected_group)
+            self.editor.group = self.selected_group
         self.editing_existing = existing
         self.editing_duplicate = duplicate
         self.editing_source_alias = source_alias
@@ -568,13 +661,40 @@ class MainWindow(QMainWindow):
         self.editor_scroll.setWidget(self.editor)
         self.detail_stack.addWidget(self.editor_scroll)
         self.detail_stack.setCurrentWidget(self.editor_scroll)
-        for widget in (self.sidebar, self.new_button, self.import_button, self.refresh_button, self.search_input):
-            widget.setEnabled(False)
-        self.import_action.setEnabled(False)
-        self.migrate_action.setEnabled(False)
-        self.editor.hostname_input.setFocus() if existing else self.editor.alias_input.setFocus()
+        self.editor.changed.connect(self.editor_dirty_changed)
+        self.editor_dirty_changed(self.editor.is_dirty())
 
-    def close_editor(self):
+    def editor_dirty_changed(self, dirty):
+        self.connection_list.moves_enabled = not dirty and not self.search_input.text().strip()
+        for widget in (self.new_button, self.import_button, self.refresh_button, self.search_input):
+            widget.setEnabled(not dirty)
+        self.import_action.setEnabled(not dirty)
+        self.migrate_action.setEnabled(not dirty)
+        self.save_action.setEnabled(dirty)
+        for button in (self.delete_button, self.rename_button, self.duplicate_button):
+            button.setEnabled(not dirty and self.current_connection() is not None)
+        self.rename_group_action.setEnabled(not dirty and self.selected_group in self.groups)
+        self.delete_group_button.setEnabled(not dirty and self.selected_group in self.groups)
+
+    def save_current_editor(self):
+        if self.editor and self.editor.is_dirty():
+            self.editor.accept()
+
+    def leave_editor(self):
+        if self.editor and self.editor.is_dirty():
+            answer = QMessageBox.question(self, 'Unsaved changes', 'Save changes before leaving this connection?',
+                QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel)
+            if answer == QMessageBox.StandardButton.Cancel:
+                return False
+            if answer == QMessageBox.StandardButton.Save:
+                self.editor.accept()
+                if self.editor and self.editor.is_dirty():
+                    return False
+        self.close_editor(reload=False)
+        return True
+
+    def close_editor(self, *, reload=True):
         if self.editor is None:
             return
         self.detail_stack.setCurrentIndex(0)
@@ -583,10 +703,11 @@ class MainWindow(QMainWindow):
         self.editor = None
         for widget in (self.sidebar, self.new_button, self.import_button, self.refresh_button, self.search_input):
             widget.setEnabled(True)
-        self.reload()
+        if reload:
+            self.reload()
 
     def closeEvent(self, event):
-        if self.editor is not None:
+        if self.editor is not None and self.editor.is_dirty():
             answer = QMessageBox.question(self, 'Discard connection changes?',
                 'Close SSH Manager without saving this connection?',
                 QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
@@ -597,6 +718,8 @@ class MainWindow(QMainWindow):
         event.accept()
 
     def save_editor(self):
+        if not self.editor or not self.editor.is_dirty() or not self.authorize_config_edit():
+            return
         connection = self.editor.get_connection()
         existing = self.editing_existing
         duplicate = self.editing_duplicate
@@ -606,7 +729,7 @@ class MainWindow(QMainWindow):
             aliases = [c.alias.casefold() for c in read_connections(self.config_path)]
             if (existing is None or duplicate) and connection.alias.casefold() in aliases:
                 raise ValueError('That alias already exists. Select it and choose Edit.')
-            if existing is not None and not duplicate and connection.alias.casefold() not in aliases:
+            if existing is not None and not duplicate and existing.alias.casefold() not in aliases:
                 raise ValueError('That alias was removed externally. Refresh before editing.')
             data = group_service.load_group_data(self.config_path)
             if connection.group != 'Ungrouped' and connection.group not in data['groups']:
@@ -614,7 +737,8 @@ class MainWindow(QMainWindow):
             if duplicate:
                 duplicate_connection(source_alias, connection, self.config_path, expected_hash=self.editing_hash)
             else:
-                save_connection(connection, self.config_path, expected_hash=self.editing_hash)
+                save_connection(connection, self.config_path, expected_hash=self.editing_hash,
+                                original_alias=existing.alias if existing else None, replace_extra_options=True)
         except (OSError, ValueError, RuntimeError) as error:
             if isinstance(error, ConfigChangedError):
                 QMessageBox.warning(self, 'SSH Config Changed',
@@ -622,6 +746,13 @@ class MainWindow(QMainWindow):
             else:
                 self.report_error('Unable to save connection', error)
             return
+        if existing and not duplicate and existing.alias != connection.alias:
+            try:
+                from app.services.history_service import rename_history
+                rename_history(existing.alias, connection.alias, self.history_path)
+            except (OSError, ValueError) as error:
+                QMessageBox.warning(self, 'Connection saved',
+                    f'The SSH config was saved, but history could not be renamed: {error}')
         self.close_editor()
         for row in range(self.connection_list.count()):
             record = self.connection_list.item(row).data(Qt.ItemDataRole.UserRole)
@@ -686,6 +817,11 @@ class MainWindow(QMainWindow):
             item = self.connection_list.item(row)
             connection = item.data(Qt.ItemDataRole.UserRole)
             if connection and connection.alias == alias:
+                if connection.group in self.collapsed_groups:
+                    self.collapsed_groups.remove(connection.group)
+                    self.filter_connections()
+                    self.select_connection(alias)
+                    return
                 self.connection_list.setCurrentItem(item)
                 return
 

@@ -36,11 +36,14 @@ def read_connections_snapshot(config_path: Path):
             raise ValueError(f"Invalid port for {block.patterns[0]}")
         connections.append(SSHConnection(
             alias=block.patterns[0],
+            icon=next((line.strip().split(maxsplit=1)[1] for line in content.decode("utf-8").splitlines()[block.start + 1:block.end]
+                       if line.strip().startswith("#SSHMIcon ")), ""),
             group=groups['assignments'].get(block.patterns[0], 'Ungrouped'),
             hostname=first_value(options, "hostname"),
             username=first_value(options, "user"),
             port=port,
             identity_file=first_value(options, "identityfile"),
+            identity_files=list(options.get("identityfile", [])),
             extra_options={key: values for key, values in block.raw_options.items()
                            if key not in MANAGED_OPTIONS},
         ))

@@ -177,3 +177,9 @@ def test_effective_config_uses_real_wildcards_and_include(tmp_path):
     assert settings['user'] == ['deploy']
     assert settings['port'] == ['2222']
     assert settings['identityfile'] == ['~/key-one', '~/key-two']
+
+
+def test_multiple_identity_arguments(config, executables):
+    connection = SSHConnection('production', 'example.com', identity_files=['first key', 'second'])
+    args = ssh.build_ssh_arguments(connection, config)
+    assert [args[i + 1] for i, value in enumerate(args) if value == '-i'] == ['first key', 'second']

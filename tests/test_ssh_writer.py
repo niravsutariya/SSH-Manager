@@ -21,7 +21,9 @@ def test_create_connection(tmp_path):
     path = tmp_path / ".ssh" / "config"
     connection = SSHConnection("production", "192.168.1.100", "ubuntu", 2222, "~/key #1")
     save_connection(connection, path)
-    assert read_connections(path) == [connection]
+    loaded = read_connections(path)[0]
+    assert loaded.identities() == connection.identities()
+    assert loaded.alias == connection.alias and loaded.hostname == connection.hostname
     assert not (tmp_path / "app" / "backups").exists()
     if os.name != "nt":
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -105,7 +107,7 @@ def test_ambiguous_edits_rejected(tmp_path):
     path = tmp_path / "config"
     for original in ('Host production\nHost production\n',
                      'Host production\n Include extras\n',
-                     'Host production\n IdentityFile one\n IdentityFile two\n',
+                     'Host production\n User one\n User two\n',
                      'Host production\n HostName "broken\n'):
         path.write_text(original, encoding="utf-8")
         for action in (lambda: save_connection(SSHConnection("production", "new"), path),
@@ -220,3 +222,42 @@ def test_rename_collision_and_unsafe_config(tmp_path):
         with pytest.raises(ValueError):
             ssh_writer.rename_connection('old', target, path)
         assert path.read_text() == content
+
+
+def test_atomic_edit_rename_multiple_identities(tmp_path):
+    from app.services.file_version_service import get_file_hash
+    path = tmp_path / 'config'
+    original = 'Host prod # keep\n HostName old\n IdentityFile one # first\n IdentityFile two\n ProxyJump gateway\n #SSHMIcon server\nHost other\n HostName other\n'
+    path.write_text(original)
+    connection = read_connections(path)[0]
+    assert connection.identities() == ['one', 'two']
+    connection.alias = 'renamed'
+    connection.hostname = 'new'
+    connection.identity_files = ['~/new key', 'second', 'third']
+    save_connection(connection, path, expected_hash=get_file_hash(path), original_alias='prod')
+    result = read_connections(path)[0]
+    assert result.alias == 'renamed' and result.hostname == 'new'
+    assert result.identities() == ['~/new key', 'second', 'third']
+    assert 'ProxyJump gateway' in path.read_text() and '# keep' in path.read_text() and '# first' in path.read_text()
+    assert len(list((tmp_path / 'app/backups').glob('*.bak'))) == 1
+    previous = path.read_bytes()
+    connection.alias = 'other'
+    with pytest.raises(ValueError, match='already exists'):
+        save_connection(connection, path, original_alias='renamed')
+    assert path.read_bytes() == previous
+
+
+def test_extra_option_update_preserves_unchanged_lines(tmp_path):
+    path = tmp_path / 'config'
+    path.write_text('Host prod\n HostName example.com\n\tProxyCommand ssh -W %h:%p "gateway name" # keep\n ServerAliveInterval 30 # note\n')
+    connection = read_connections(path)[0]
+    connection.extra_options['serveraliveinterval'] = ['60']
+    save_connection(connection, path, original_alias='prod', replace_extra_options=True)
+    assert '\tProxyCommand ssh -W %h:%p "gateway name" # keep\n' in path.read_text()
+    assert '# note' in path.read_text()
+    original = path.read_bytes()
+    for key, value in [('Include', 'file'), ('Host', 'injected'), ('Match', 'all'), ('Port', '23'), ('Bad', '# comment'), ('Bad', 'yes\nHost injected')]:
+        connection.extra_options = {key: [value]}
+        with pytest.raises(ValueError):
+            save_connection(connection, path, original_alias='prod', replace_extra_options=True)
+        assert path.read_bytes() == original

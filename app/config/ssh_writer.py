@@ -54,7 +54,11 @@ def validate_alias(alias: str) -> None:
 
 def validate_connection(connection: SSHConnection) -> None:
     validate_alias(connection.alias)
-    for value in (connection.hostname, connection.username, connection.identity_file):
+    if not isinstance(connection.icon, str) or (connection.icon and not re.fullmatch(r"[A-Za-z0-9_-]+", connection.icon)):
+        raise ValueError("Invalid icon identifier.")
+    if not isinstance(connection.identity_files, list) or not all(isinstance(value, str) and value for value in connection.identity_files):
+        raise ValueError('Identity files must be a list of nonempty paths.')
+    for value in (connection.hostname, connection.username, connection.identity_file, *connection.identity_files):
         if not isinstance(value, str) or any(ord(char) < 32 or ord(char) == 127 for char in value):
             raise ValueError("SSH fields must be strings without control characters.")
     if not connection.hostname.strip():
@@ -76,7 +80,8 @@ def validate_connection(connection: SSHConnection) -> None:
             if (not isinstance(value, str) or not value.strip()
                     or any(ord(c) < 32 or ord(c) == 127 for c in value)):
                 raise ValueError('Invalid extra SSH option value.')
-            tokenize(f'{key} {value}')
+            if len(tokenize(f'{key} {value}')) < 2:
+                raise ValueError('SSH option must have a value.')
 
 
 def quote_value(value: str) -> str:
@@ -114,7 +119,7 @@ def _target(blocks, alias: str):
         block = matches[0]
         if "include" in block.options:
             raise ValueError("Cannot edit a Host block containing Include.")
-        if any(len(block.options.get(key, [])) > 1 for key in MANAGED_OPTIONS):
+        if any(len(block.options.get(key, [])) > 1 for key in MANAGED_OPTIONS - {"identityfile"}):
             raise ValueError("Cannot edit repeated managed directives unambiguously.")
         return block
     return None
@@ -170,26 +175,39 @@ def _replace(config_path: Path, original: bytes | None, content: str) -> str:
             temporary.unlink(missing_ok=True)
 
 
-def _save_connection_unlocked(connection: SSHConnection, config_path: Path, expected_hash=_UNSET) -> None:
+def _save_connection_unlocked(connection: SSHConnection, config_path: Path, expected_hash=_UNSET, original_alias=None, replace_extra_options=False) -> None:
     """Upsert an exact alias. Groups are stored with the connection in the same atomic replacement."""
     validate_connection(connection)
     original, lines, blocks = _load(config_path, expected_hash)
-    block = _target(blocks, connection.alias)
+    block = _target(blocks, original_alias or connection.alias)
+    if original_alias is not None:
+        if block is None:
+            raise ValueError('The original alias no longer exists.')
+        if original_alias != connection.alias and any(
+                connection.alias.casefold() == pattern.casefold()
+                for candidate in blocks if candidate is not block for pattern in candidate.patterns):
+            raise ValueError('The destination alias already exists.')
     newline = "\r\n" if any(line.endswith("\r\n") for line in lines) else "\n"
     values = [("HostName", connection.hostname), ("Port", str(connection.port)),
-              ("User", connection.username), ("IdentityFile", connection.identity_file)]
+              ("User", connection.username), *[("IdentityFile", value) for value in connection.identities()]]
     managed = [f"    {key} {quote_value(value)}{newline}" for key, value in values if value]
     if block:
+        changed_options = changed_extra_options(block, connection) if replace_extra_options else {}
+        for key, values in changed_options.items():
+            managed.extend(f'    {key} {value}{newline}' for value in values)
         retained = []
         for line in lines[block.start + 1:block.end]:
             tokens = tokenize(line)
-            if tokens and tokens[0].lower() in MANAGED_OPTIONS:
+            if tokens and tokens[0].lower() in MANAGED_OPTIONS | changed_options.keys():
                 comment = _comment(line)
                 if comment:
                     retained.append("    " + comment)
             else:
                 retained.append(line)
         header = lines[block.start].rstrip("\r\n") + newline
+        if original_alias is not None and original_alias != connection.alias:
+            comment = _comment(header).rstrip('\r\n')
+            header = f'Host {connection.alias}' + (' ' + comment if comment else '') + newline
         lines[block.start:block.end] = [header, *managed, *retained]
     else:
         for key, values in connection.extra_options.items():
@@ -201,6 +219,7 @@ def _save_connection_unlocked(connection: SSHConnection, config_path: Path, expe
             lines[index - 1] += newline
         lines[index:index] = [f"Host {connection.alias}{newline}", *managed, newline]
     content = set_assignment("".join(lines), connection.alias, connection.group)
+    content = set_icon(content, connection.alias, connection.icon)
     return _replace(config_path, original, content)
 
 
@@ -236,15 +255,18 @@ def _duplicate_connection_unlocked(source_alias: str, connection: SSHConnection,
     newline = '\r\n' if any(line.endswith('\r\n') for line in lines) else '\n'
     copied = [f'Host {connection.alias}{newline}']
     for key, value in (('HostName', connection.hostname), ('Port', str(connection.port)),
-                       ('User', connection.username), ('IdentityFile', connection.identity_file)):
+                       ('User', connection.username), *[('IdentityFile', value) for value in connection.identities()]):
         if value:
             copied.append(f'    {key} {quote_value(value)}{newline}')
+    changed_options = changed_extra_options(source, connection)
+    for key, values in changed_options.items():
+        copied.extend(f'    {key} {value}{newline}' for value in values)
     for line in lines[source.start + 1:source.end]:
         # Definitions belong to the whole file, even when located between hosts.
         if line.strip().startswith((DEFINITION, HOST_ORDER)) or line.strip() == MIGRATED:
             continue
         tokens = tokenize(line)
-        if tokens and tokens[0].lower() in MANAGED_OPTIONS:
+        if tokens and tokens[0].lower() in MANAGED_OPTIONS | changed_options.keys():
             if comment := _comment(line):
                 copied.append('    ' + comment)
         else:
@@ -254,6 +276,7 @@ def _duplicate_connection_unlocked(source_alias: str, connection: SSHConnection,
     copied.append(newline)
     lines[blocks[0].start:blocks[0].start] = copied
     content = set_assignment(''.join(lines), connection.alias, connection.group)
+    content = set_icon(content, connection.alias, connection.icon)
     _replace(config_path, original, content)
 
 
@@ -275,10 +298,10 @@ def _delete_connection_unlocked(alias: str, config_path: Path, expected_hash=_UN
     return _replace(config_path, original, "".join(lines))
 
 
-def save_connection(connection, config_path: Path, expected_hash=_UNSET) -> None:
+def save_connection(connection, config_path: Path, expected_hash=_UNSET, *, original_alias=None, replace_extra_options=False) -> None:
     with lock_ssh_config(config_path):
         check_version(config_path, expected_hash)
-        _save_connection_unlocked(connection, config_path, expected_hash)
+        _save_connection_unlocked(connection, config_path, expected_hash, original_alias, replace_extra_options)
 
 
 def delete_connection(alias, config_path: Path, expected_hash=_UNSET) -> None:
@@ -297,3 +320,26 @@ def duplicate_connection(source_alias, connection, config_path: Path, expected_h
     with lock_ssh_config(config_path):
         check_version(config_path, expected_hash)
         _duplicate_connection_unlocked(source_alias, connection, config_path, expected_hash)
+
+
+def set_icon(content: str, alias: str, icon: str) -> str:
+    lines = content.splitlines(keepends=True)
+    block = next(block for block in parse_config(content) if block.patterns == [alias])
+    body = [line for line in lines[block.start + 1:block.end]
+            if not line.strip().split(maxsplit=1)[:1] == ['#SSHMIcon']]
+    if icon:
+        newline = '\r\n' if lines[block.start].endswith('\r\n') else '\n'
+        if not lines[block.start].endswith(('\n', '\r')):
+            lines[block.start] += newline
+        body.insert(0, f'    #SSHMIcon {icon}{newline}')
+    lines[block.start + 1:block.end] = body
+    return ''.join(lines)
+
+
+def changed_extra_options(block, connection):
+    previous = {key: values for key, values in block.raw_options.items() if key not in MANAGED_OPTIONS}
+    updated = {}
+    for key, values in connection.extra_options.items():
+        updated.setdefault(key.lower(), []).extend(values)
+    return {key: updated.get(key, []) for key in dict.fromkeys([*previous, *updated])
+            if previous.get(key, []) != updated.get(key, [])}
