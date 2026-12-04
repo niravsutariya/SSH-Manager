@@ -15,3 +15,4 @@ examples/*.history.json
 
 .vscode/
 *.ssh-manager.lock
+test-results.xml
