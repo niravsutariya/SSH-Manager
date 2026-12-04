@@ -37,9 +37,7 @@ def main():
             raise RuntimeError('PyWin32 license was not found in the installed distribution.')
     python_license = Path(sysconfig.get_path('stdlib')) / 'LICENSE.txt'
     if not python_license.is_file():
-            if name == 'pywin32' and not license_count:
-            raise RuntimeError('PyWin32 license was not found in the installed distribution.')
-    python_license = Path(sys.base_prefix) / 'LICENSE.txt'
+        python_license = Path(sys.base_prefix) / 'LICENSE.txt'
     shutil.copyfile(python_license, notices / 'Python-LICENSE.txt')
     version = versions['PySide6-Essentials']
     minor = '.'.join(version.split('.')[:2])
