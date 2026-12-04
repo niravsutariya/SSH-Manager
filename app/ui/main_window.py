@@ -7,7 +7,7 @@ from app.services.logging_service import log_failure
 from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSplitter,
-    QVBoxLayout, QWidget, QFileDialog, QGridLayout, QScrollArea,
+    QVBoxLayout, QWidget, QFileDialog, QGridLayout, QScrollArea, QApplication,
 )
 from app.config.ssh_reader import read_connections, read_connections_snapshot
 from app.config.ssh_writer import ConfigChangedError
@@ -16,6 +16,7 @@ from app.config.ssh_writer import delete_connection, save_connection, get_config
 from app.services import group_service
 from app.services.ssh_service import launch_ssh_terminal, get_effective_ssh_config
 from app.ui.dialogs.connection_dialog import ConnectionDialog
+from app.ui.theme import apply_glass_theme
 from app.services.agent_service import get_agent_status, get_identity_status
 from app.services.history_service import record_connection_launch, get_last_launched
 from app.services.export_service import export_connections
@@ -35,17 +36,27 @@ class MainWindow(QMainWindow):
         self.groups = []
         self.selected_group = 'All Connections'
         self.setWindowTitle(f'{APP_NAME} {APP_VERSION}')
-        self.resize(1080, 640)
-        self.setMinimumSize(800, 480)
+        self.resize(1180, 740)
+        self.setMinimumSize(900, 580)
         root = QWidget()
+        root.setObjectName('glassRoot')
         layout = QVBoxLayout(root)
+        layout.setContentsMargins(24, 22, 24, 12)
+        layout.setSpacing(14)
         header = QHBoxLayout()
         title = QLabel('SSH Manager')
+        title.setObjectName('appTitle')
         font = title.font()
         font.setPointSize(22)
         font.setBold(True)
         title.setFont(font)
-        header.addWidget(title)
+        branding = QVBoxLayout()
+        branding.setSpacing(3)
+        branding.addWidget(title)
+        subtitle = QLabel('Your connections. One calm workspace.')
+        subtitle.setProperty('role', 'muted')
+        branding.addWidget(subtitle)
+        header.addLayout(branding)
         header.addStretch()
         self.import_button = QPushButton('Import')
         self.import_button.clicked.connect(self.import_connection_list)
@@ -57,24 +68,34 @@ class MainWindow(QMainWindow):
         self.refresh_button.clicked.connect(self.reload)
         header.addWidget(self.refresh_button)
         self.new_button = QPushButton('+ New Connection')
+        self.new_button.setProperty('role', 'primary')
         self.new_button.clicked.connect(self.add_connection)
         header.addWidget(self.new_button)
         layout.addLayout(header)
         path_label = QLabel(f'Configuration: {config_path}')
+        path_label.setProperty('role', 'muted')
+        path_label.setWordWrap(True)
         path_label.setTextFormat(Qt.TextFormat.PlainText)
         path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(path_label)
         self.safety_label = QLabel()
+        self.safety_label.setObjectName('safetyNotice')
         self.safety_label.setWordWrap(True)
         self.safety_label.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.safety_label)
         splitter = QSplitter()
+        splitter.setHandleWidth(14)
         layout.addWidget(splitter, 1)
         self.setCentralWidget(root)
 
         left = QWidget()
+        left.setObjectName('glassPanel')
         left_layout = QVBoxLayout(left)
-        left_layout.addWidget(QLabel('GROUPS'))
+        left_layout.setContentsMargins(18, 18, 18, 18)
+        left_layout.setSpacing(12)
+        section = QLabel('GROUPS')
+        section.setProperty('role', 'section')
+        left_layout.addWidget(section)
         self.group_list = QListWidget()
         self.group_list.currentTextChanged.connect(self.select_group)
         left_layout.addWidget(self.group_list)
@@ -87,8 +108,13 @@ class MainWindow(QMainWindow):
         splitter.addWidget(left)
 
         middle = QWidget()
+        middle.setObjectName('glassPanel')
         middle_layout = QVBoxLayout(middle)
-        middle_layout.addWidget(QLabel('CONNECTIONS'))
+        middle_layout.setContentsMargins(18, 18, 18, 18)
+        middle_layout.setSpacing(12)
+        section = QLabel('CONNECTIONS')
+        section.setProperty('role', 'section')
+        middle_layout.addWidget(section)
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText('Search alias, host, or user…')
         self.search_input.setClearButtonEnabled(True)
@@ -104,25 +130,40 @@ class MainWindow(QMainWindow):
         splitter.addWidget(middle)
 
         right = QWidget()
+        right.setObjectName('glassPanel')
         right_layout = QVBoxLayout(right)
-        right_layout.addWidget(QLabel('DETAILS'))
+        right_layout.setContentsMargins(18, 18, 18, 18)
+        right_layout.setSpacing(12)
+        section = QLabel('DETAILS')
+        section.setProperty('role', 'section')
+        right_layout.addWidget(section)
+        self.detail_title = QLabel('Your workspace')
+        self.detail_title.setObjectName('detailTitle')
+        self.detail_title.setTextFormat(Qt.TextFormat.PlainText)
+        self.detail_title.setWordWrap(True)
+        right_layout.addWidget(self.detail_title)
         self.detail_label = QLabel('Select a connection to view details.')
         self.detail_label.setTextFormat(Qt.TextFormat.PlainText)
         self.detail_label.setWordWrap(True)
         self.detail_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         right_layout.addWidget(self.detail_label)
         self.identity_status_label = QLabel()
+        self.identity_status_label.setProperty('role', 'muted')
+        self.identity_status_label.setTextFormat(Qt.TextFormat.PlainText)
         self.identity_status_label.setWordWrap(True)
         right_layout.addWidget(self.identity_status_label)
         self.last_connected_label = QLabel('Never launched')
+        self.last_connected_label.setProperty('role', 'muted')
         self.last_connected_label.setWordWrap(True)
         right_layout.addWidget(self.last_connected_label)
         right_layout.addStretch()
         self.edit_button = QPushButton('Edit')
         self.edit_button.clicked.connect(self.edit_connection)
         self.delete_button = QPushButton('Delete')
+        self.delete_button.setProperty('role', 'danger')
         self.delete_button.clicked.connect(self.remove_connection)
         self.connect_button = QPushButton('Connect')
+        self.connect_button.setProperty('role', 'primary')
         self.connect_button.clicked.connect(self.connect_ssh)
         self.test_button = QPushButton('Test Connection')
         self.test_button.clicked.connect(self.test_ssh)
@@ -145,9 +186,16 @@ class MainWindow(QMainWindow):
         scroll.setWidgetResizable(True)
         scroll.setWidget(right)
         splitter.addWidget(scroll)
-        splitter.setSizes([200, 400, 360])
+        splitter.setChildrenCollapsible(False)
+        splitter.setSizes([210, 410, 420])
         self.setup_menus()
+        hints = QApplication.instance().styleHints()
+        apply_glass_theme(self, hints.colorScheme())
+        hints.colorSchemeChanged.connect(self.update_appearance)
         self.refresh_data()
+
+    def update_appearance(self, scheme):
+        apply_glass_theme(self, scheme)
 
     def setup_menus(self):
         file_menu = self.menuBar().addMenu('&File')
@@ -254,10 +302,12 @@ class MainWindow(QMainWindow):
         self.connect_button.setEnabled(connection is not None)
         self.test_button.setEnabled(connection is not None)
         if connection is None:
+            self.detail_title.setText('Your workspace')
             self.detail_label.setText('Select a connection to view details.')
             self.last_connected_label.setText('Never launched')
             self.identity_status_label.clear()
             return
+        self.detail_title.setText(connection.alias)
         self.identity_status_label.setText('\n'.join([get_identity_status(connection.identity_file),
             *validate_private_key_path(connection.identity_file)]))
         try:
@@ -266,7 +316,7 @@ class MainWindow(QMainWindow):
         except (OSError, ValueError, RuntimeError) as error:
             self.last_connected_label.setText(f'History unavailable: {error}')
         self.detail_label.setText(
-            f'{connection.alias}\n\nHost: {connection.hostname or "Inherited / alias"}'
+            f'Host: {connection.hostname or "Inherited / alias"}'
             f'\nUser: {connection.username or "Default"}\nPort: {connection.port}'
             f'\nKey: {connection.identity_file or "Default"}\nGroup: {connection.group}'
             '\n\nValues shown are from this Host block; SSH defaults may also apply.')

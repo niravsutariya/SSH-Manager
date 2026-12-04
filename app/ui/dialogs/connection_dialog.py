@@ -14,7 +14,7 @@ class ConnectionDialog(QDialog):
     def __init__(self, groups: list[str], connection: SSHConnection | None = None, parent=None, *, duplicate=False):
         super().__init__(parent)
         self.setWindowTitle('Edit Connection' if connection else 'New Connection')
-        self.setMinimumWidth(440)
+        self.setMinimumWidth(520)
         self.extra_options = deepcopy(connection.extra_options) if connection else {}
         self.alias_input = QLineEdit()
         self.hostname_input = QLineEdit()
@@ -41,7 +41,13 @@ class ConnectionDialog(QDialog):
         self.group_input = QComboBox()
         self.group_input.addItems(['Ungrouped', *groups])
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(18)
+        heading = QLabel(self.windowTitle())
+        heading.setObjectName('detailTitle')
+        layout.addWidget(heading)
         form = QFormLayout()
+        form.setVerticalSpacing(14)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         for label, widget in (('Alias', self.alias_input), ('Hostname', self.hostname_input),
                               ('Username', self.username_input), ('Port', self.port_input),
@@ -59,6 +65,7 @@ class ConnectionDialog(QDialog):
             if not duplicate:
                 layout.addWidget(QLabel('Use the Rename action to change this alias.'))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Save).setProperty('role', 'primary')
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
