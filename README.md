@@ -140,7 +140,7 @@ Priorities are transactional batch import and metadata recovery, broader OpenSSH
 
 ## Groups in SSH config
 
-Group names appear as compact text headings above their connections in the sidebar. Select a heading or a connection, then use the **Groups** menu to create, rename, or delete a group. Search also matches group names. Ungrouped connections remain visible without an extra heading.
+Group names appear as compact text headings above their connections in the sidebar. Click a group heading to see all its connections as cards in the right pane. Rename the group there or add a connection directly to it; click a card to open connection details. The **Groups** menu also provides create, rename, and delete actions. Search also matches group names. Ungrouped connections remain visible without an extra heading.
 
 ```sshconfig
 #SSHM_GROUP:4E27D118-F7B0-4288-A75C-9E9CAD67EFBC:::OTL

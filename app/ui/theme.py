@@ -52,6 +52,7 @@ def glass_stylesheet(dark: bool) -> str:
         QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid #648ed7; }}
         QComboBox QAbstractItemView {{ background: {start}; color: {text}; selection-background-color: {selection}; }}
         QPushButton {{ background: {field}; border: 1px solid {border}; border-radius: 9px; padding: 9px 12px; font-weight: 500; }}
+        QPushButton#connectionCard {{ text-align: center; font-weight: 600; border-radius: 12px; }}
         QPushButton:hover {{ background: {hover}; border-color: #8ba9d7; }}
         QPushButton:pressed {{ background: {selection}; }}
         QPushButton:focus {{ border: 1px solid #648ed7; }}

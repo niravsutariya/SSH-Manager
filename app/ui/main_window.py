@@ -19,6 +19,7 @@ from app.services.file_version_service import get_file_hash
 from app.services.ssh_service import launch_ssh_terminal, get_effective_ssh_config
 from app.ui.dialogs.connection_dialog import ConnectionDialog
 from app.ui.theme import apply_glass_theme
+from app.ui.group_details import GroupDetails
 from app.services.agent_service import get_agent_status, get_identity_status
 from app.services.history_service import record_connection_launch, get_last_launched
 from app.services.export_service import export_connections
@@ -183,6 +184,14 @@ class MainWindow(QMainWindow):
         scroll.setWidget(right)
         self.detail_stack = QStackedWidget()
         self.detail_stack.addWidget(scroll)
+        self.group_details = GroupDetails()
+        self.group_details.connection_selected.connect(self.select_connection)
+        self.group_details.rename_requested.connect(self.rename_group_inline)
+        self.group_details.add_requested.connect(self.add_connection)
+        self.group_scroll = QScrollArea()
+        self.group_scroll.setWidgetResizable(True)
+        self.group_scroll.setWidget(self.group_details)
+        self.detail_stack.addWidget(self.group_scroll)
         splitter.addWidget(self.detail_stack)
         splitter.setChildrenCollapsible(False)
         splitter.setSizes([280, 800])
@@ -326,6 +335,8 @@ class MainWindow(QMainWindow):
                 heading.setData(Qt.ItemDataRole.UserRole + 1, group)
                 heading.setSizeHint(QSize(0, 26))
                 self.connection_list.addItem(heading)
+                if alias is None and group == self.selected_group:
+                    self.connection_list.setCurrentItem(heading)
                 label = QLabel(group)
                 label.setTextFormat(Qt.TextFormat.PlainText)
                 label.setProperty('role', 'groupHeading')
@@ -361,6 +372,13 @@ class MainWindow(QMainWindow):
         self.validate_button.setEnabled(connection is not None)
         self.connect_button.setEnabled(connection is not None)
         self.test_button.setEnabled(connection is not None)
+        if self.editor is None:
+            if item and connection is None and self.selected_group in self.groups:
+                self.group_details.set_group(self.selected_group,
+                    [c for c in self.connections if c.group == self.selected_group], can_manage_group)
+                self.detail_stack.setCurrentWidget(self.group_scroll)
+            else:
+                self.detail_stack.setCurrentIndex(0)
         if connection is None:
             self.detail_title.setText('Your workspace')
             self.detail_label.setText('Select a connection to view details.')
@@ -625,6 +643,28 @@ class MainWindow(QMainWindow):
             self.refresh_data()
         except (OSError, ValueError, RuntimeError) as error:
             self.report_error('Unable to delete group', error)
+
+    def select_connection(self, alias):
+        # A group overview shows every member, even when the sidebar is filtered.
+        self.search_input.clear()
+        for row in range(self.connection_list.count()):
+            item = self.connection_list.item(row)
+            connection = item.data(Qt.ItemDataRole.UserRole)
+            if connection and connection.alias == alias:
+                self.connection_list.setCurrentItem(item)
+                return
+
+    def rename_group_inline(self, name):
+        if self.selected_group not in self.groups or name == self.selected_group:
+            return
+        if not self.authorize_config_edit():
+            return
+        try:
+            group_service.rename_group(self.selected_group, name, self.config_path, expected_hash=self.config_hash)
+            self.selected_group = name
+            self.refresh_data()
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to rename group', error)
 
     def rename_selected_group(self):
         if self.selected_group not in self.groups or not self.authorize_config_edit():

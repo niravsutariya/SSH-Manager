@@ -420,3 +420,42 @@ def test_sidebar_reads_interleaved_sshm_groups_without_migration(app, tmp_path):
     assert window.connection_list.item(2).data(Qt.ItemDataRole.UserRole + 1) == 'Git'
     assert config.read_bytes() == before
     window.close()
+
+
+def test_group_overview_cards_inline_rename_and_add(app, tmp_path, monkeypatch):
+    from app.config.ssh_writer import save_connection
+    monkeypatch.setattr(backup_service, 'get_app_config_directory', lambda: tmp_path / 'data')
+    config = tmp_path / 'config'
+    save_connection(SSHConnection('prod', 'example.com', group='Work'), config)
+    save_connection(SSHConnection('stage', 'stage.example.com', group='Work'), config)
+    identifier = next(iter(group_service.load_group_data(config)['ids']))
+    window = MainWindow(config, tmp_path / 'groups.json')
+    window.show()
+    window.connection_list.setCurrentRow(0)
+    assert window.detail_stack.currentWidget() == window.group_scroll
+    assert len(window.group_details.cards) == 2
+    window.group_details.name_input.setText('OTL')
+    window.group_details.rename_button.click()
+    assert group_service.load_group_data(config)['ids'] == {identifier: 'OTL'}
+    assert window.group_details.name_input.text() == 'OTL'
+    window.group_details.cards[0][0].click()
+    assert window.current_connection() is not None
+    assert window.detail_stack.currentIndex() == 0
+    window.connection_list.setCurrentRow(0)
+    window.group_details.add_button.click()
+    assert window.editor.group_input.currentText() == 'OTL'
+    window.editor.reject()
+    window.close()
+
+
+def test_empty_read_only_group_overview(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_service, 'get_app_config_directory', lambda: tmp_path / 'data')
+    config = tmp_path / 'config'
+    group_service.create_group('Empty', config)
+    window = MainWindow(config, tmp_path / 'groups.json', read_only=True)
+    window.connection_list.setCurrentRow(0)
+    assert window.detail_stack.currentWidget() == window.group_scroll
+    assert 'No connections' in window.group_details.count_label.text()
+    assert not window.group_details.rename_button.isEnabled()
+    assert not window.group_details.add_button.isEnabled()
+    window.close()
