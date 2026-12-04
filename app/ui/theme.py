@@ -23,6 +23,10 @@ def glass_stylesheet(dark: bool) -> str:
         QLabel {{ background: transparent; border: none; }}
         QLabel[role="muted"] {{ color: {muted}; font-size: 12px; }}
         QLabel[role="section"] {{ color: {muted}; font-size: 11px; font-weight: 600; padding: 4px 0; }}
+        QDialog#connectionEditor QLineEdit, QDialog#connectionEditor QSpinBox,
+        QDialog#connectionEditor QComboBox {{ padding: 5px 8px; border-radius: 7px; }}
+        QDialog#connectionEditor QPushButton {{ padding: 6px 12px; border-radius: 7px; }}
+        QLabel#editorTitle {{ font-size: 19px; font-weight: 600; padding-bottom: 4px; }}
         QLabel#appTitle {{ font-size: 24px; font-weight: 700; }}
         QLabel#detailTitle {{ font-size: 24px; font-weight: 600; padding: 10px 0; }}
         QLabel#safetyNotice {{ background: {warning}; color: {warning_text}; border-radius: 10px; padding: 10px 14px; }}
