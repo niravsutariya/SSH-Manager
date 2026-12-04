@@ -1,0 +1,143 @@
+<p align="center">
+  <img src="assets/icons/app.png" alt="SSH Manager icon" width="112">
+</p>
+
+<h1 align="center">SSH Manager</h1>
+<p align="center">A native desktop home for your SSH connections.</p>
+<p align="center">
+  <a href="https://github.com/niravsutariya/SSH-Manager/actions/workflows/build.yml"><img src="https://github.com/niravsutariya/SSH-Manager/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+  <a href="https://github.com/niravsutariya/SSH-Manager/releases"><img src="https://img.shields.io/github/v/release/niravsutariya/SSH-Manager?include_prereleases" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Python-3.12%2B-blue" alt="Python 3.12 or newer">
+  <img src="https://img.shields.io/badge/UI-PySide6-green" alt="PySide6 native UI">
+</p>
+
+SSH Manager organizes OpenSSH aliases with native Qt widgets on **macOS and Windows**. Browse connections, organize groups, inspect effective configuration, and launch your system SSH client in an external terminal.
+
+**Early release:** the app opens your normal SSH config read-only by default. Try editing with a separate config first. It deliberately refuses edits involving `Include`, `Match`, and ambiguous host entries.
+
+[Download releases](https://github.com/niravsutariya/SSH-Manager/releases) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/niravsutariya/SSH-Manager/issues/new/choose) · [Security](SECURITY.md)
+
+## Features
+
+- Search aliases, hostnames, and usernames; organize connections into groups.
+- Add, edit, duplicate, rename, and delete supported single-alias entries.
+- Preserve unrelated configuration, comments, and unknown options.
+- Create backups before replacement, reject stale writes, and lock cooperating app instances.
+- Browse for private keys and show availability and POSIX permission warnings.
+- Check ssh-agent status; let OpenSSH handle passwords, passphrases, and host-key verification.
+- Evaluate effective settings with `ssh -G`, including inherited defaults.
+- Track **last launched**, without claiming authentication succeeded.
+- Import/export connection records as JSON, without exporting private-key contents.
+- Native menus, system appearance, and local rotating diagnostics.
+
+## Download and install
+
+Get the packages attached to a [GitHub release](https://github.com/niravsutariya/SSH-Manager/releases). Python is not required for packaged builds; the **system OpenSSH client is required** to connect.
+
+| Platform | Package | Installation |
+| --- | --- | --- |
+| macOS, Apple Silicon | `.dmg` | Open the image and copy **SSH Manager.app** to Applications. |
+| Windows, x64 | `Setup-….exe` | Run the per-user installer; administrator access is not required. |
+| Windows, x64 | `.zip` | Extract the entire folder and launch **SSH Manager.exe**. Keep `_internal` alongside it. |
+
+The first macOS build targets macOS 14+ on Apple Silicon. Intel Mac binaries are not provided. Windows builds are intended for Windows 10/11 x64; CI runs on a Windows Server runner, so consumer desktop installation and authentication still need manual testing.
+
+Packages are **not Developer ID notarized or Windows code-signed**. Your OS may display a trust warning. Review the release source and checksums before deciding whether to run a package; building from source is also supported.
+
+### First launch
+
+1. Launch SSH Manager. It discovers the configured SSH file, normally `~/.ssh/config`.
+2. Select an existing alias and use **Validate Config** to inspect OpenSSH's effective settings.
+3. Choose **Connect** to open Terminal on macOS, or Windows Terminal/PowerShell on Windows.
+4. Enter any password or key passphrase in that terminal. SSH Manager does not store it.
+
+Starting the app does not create an empty SSH config. Missing OpenSSH produces a warning. Check its installation with `ssh -V` in Terminal or PowerShell.
+
+## Run from source
+
+Requires Git, Python **3.12+**, and the system OpenSSH client. Dependencies include PySide6 Essentials (the native widget modules), platformdirs, and Portalocker; the requirements file also includes test/build tools.
+
+### macOS
+
+```bash
+git clone https://github.com/niravsutariya/SSH-Manager.git
+cd SSH-Manager
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python main.py
+```
+
+Use your installed Python 3.12+ executable if it has a different name.
+
+### Windows PowerShell
+
+```powershell
+git clone https://github.com/niravsutariya/SSH-Manager.git
+cd SSH-Manager
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
+```
+
+Using the interpreter directly avoids requiring a PowerShell activation-script policy change.
+
+### Try editing safely
+
+From the project root:
+
+```bash
+python main.py --config examples/ssh_config
+```
+
+On Windows, use `.\.venv\Scripts\python.exe` instead of `python` if the environment is not active. This edits only the demo configuration and stores its group/history sidecars beside it. Demo addresses are examples, not working servers.
+
+```bash
+# Inspect any config without enabling edits
+python main.py --config /path/to/config --read-only
+```
+
+Passing `--config` **without** `--read-only` enables supported edits to that file. Do not point it at your real config until you understand the limitations below. The default invocation stays read-only for SSH configuration, although group and launch-history metadata can still be saved.
+
+## Data and safety
+
+| Data | macOS | Windows |
+| --- | --- | --- |
+| SSH config | `~/.ssh/config` | `%USERPROFILE%\.ssh\config` |
+| Settings, groups, history, backups | `~/Library/Application Support/SSH Manager/` | `%LOCALAPPDATA%\SSH Manager\` |
+| Diagnostics | `~/Library/Logs/SSH Manager/` | `%LOCALAPPDATA%\SSH Manager\Logs\` |
+
+Settings, group assignments, and history live separately from OpenSSH. JSON exports contain hostnames, usernames, aliases, and key paths: **treat them as private**. Logs stay local; there is no automatic crash-report upload or update service.
+
+### Current limits
+
+- Only unambiguous single-alias `Host` blocks are editable. `Include`/`Match` anywhere in the main file block mutations; included aliases are not listed recursively.
+- OpenSSH interprets the complete configuration when connecting or validating. `Match exec` can execute local commands even during `ssh -G`; only evaluate configs you trust.
+- Hash checks and a persistent `.ssh-manager.lock` file protect cooperating writers. They cannot eliminate the final race with an unrelated editor. Do not delete the lock file while the app is running.
+- Rename replaces the SSH config atomically. Separate group/history updates are not part of that transaction.
+- Batch import validates records first but writes them individually. Earlier imports remain if a later entry fails; the error reports progress. Existing aliases are skipped.
+- Windows ACLs are not audited by the private-key permission indicator. The app does not automatically change existing key or config permissions.
+- Test Connection executes a remote `printf` command; servers that disallow remote commands may reject it even when interactive access works.
+- Finder-launched apps may see a different ssh-agent environment from your shell.
+
+These safeguards make the tool useful for testing and simple configurations; they are not a claim of complete OpenSSH editing support or production readiness.
+
+## Development and packaging
+
+```bash
+python -m pytest -v
+python scripts/build.py --dmg   # macOS only
+python scripts/build.py         # Windows: run on Windows
+```
+
+Build on the target OS. PyInstaller does not cross-compile these packages. Generated output goes to `dist/`; personal configs and application data are not included. See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture, testing, and release instructions.
+
+## Roadmap
+
+Priorities are transactional batch import and metadata recovery, broader OpenSSH diagnostics, careful Include/Match support, and manual verification on clean macOS and Windows machines. Signing, notarization, and automatic updates are not implemented.
+
+## License and acknowledgements
+
+SSH Manager is **MIT licensed**. See [LICENSE](LICENSE) for the application license and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for dependency notices. SSH Manager uses Python, Qt/PySide6, platformdirs, Portalocker, and PyInstaller. OpenSSH remains a system dependency and is not bundled.
