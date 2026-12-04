@@ -242,3 +242,43 @@ def test_stale_delete_warns_and_reloads_without_retry(app, tmp_path, monkeypatch
     assert warnings and 'external' in config.read_text()
     assert window.connections[0].hostname == 'external'
     window.close()
+
+
+def test_edit_permission_cancel_then_allow(app, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QLabel
+    monkeypatch.setattr(backup_service, 'get_app_config_directory', lambda: tmp_path / 'app')
+    config = tmp_path / 'config'
+    config.write_text('Host prod\n HostName example.com\n')
+    window = MainWindow(config, tmp_path / 'groups.json', require_edit_confirmation=True)
+    window.connection_list.setCurrentRow(0)
+    assert window.edit_button.isEnabled() and window.delete_button.isEnabled()
+    assert [window.group_list.item(i).text() for i in range(window.group_list.count())] == ['All Connections']
+    assert not any(str(config) in label.text() for label in window.findChildren(QLabel))
+    assert 'Ungrouped' not in window.detail_label.text()
+    answers = iter([QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Yes,
+                    QMessageBox.StandardButton.Yes])
+    prompts = []
+
+    def answer(*args):
+        prompts.append(args[1])
+        return next(answers)
+
+    monkeypatch.setattr(QMessageBox, 'question', answer)
+    monkeypatch.setattr(ConnectionDialog, 'exec', lambda self: QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(ConnectionDialog, 'get_connection', lambda self: SSHConnection('prod', 'updated.example.com'))
+    window.edit_button.click()
+    assert 'updated' not in config.read_text()
+    window.edit_button.click()
+    assert 'updated.example.com' in config.read_text()
+    window.connection_list.setCurrentRow(0)
+    window.delete_button.click()
+    assert read_connections(config) == []
+    assert prompts == ['Allow SSH configuration changes?', 'Allow SSH configuration changes?', 'Delete connection']
+    window.close()
+
+
+def test_no_group_dialog_uses_existing_metadata_value(app):
+    dialog = ConnectionDialog(['Work'], SSHConnection('prod', 'example.com'))
+    assert dialog.group_input.currentText() == 'No group'
+    assert dialog.get_connection().group == 'Ungrouped'
+    dialog.close()

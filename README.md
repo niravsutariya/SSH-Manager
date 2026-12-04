@@ -13,7 +13,7 @@
 
 SSH Manager organizes OpenSSH aliases with native Qt widgets on **macOS and Windows**. Browse connections, organize groups, inspect effective configuration, and launch your system SSH client in an external terminal.
 
-**Early release:** the app opens your normal SSH config read-only by default. Try editing with a separate config first. It deliberately refuses edits involving `Include`, `Match`, and ambiguous host entries.
+**Early release:** the app asks permission before the first change to your normal SSH config in each session. Try editing with a separate config first. It deliberately refuses edits involving `Include`, `Match`, and ambiguous host entries.
 
 [Download releases](https://github.com/niravsutariya/SSH-Manager/releases) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/niravsutariya/SSH-Manager/issues/new/choose) · [Security](SECURITY.md)
 
@@ -99,7 +99,7 @@ On Windows, use `.\.venv\Scripts\python.exe` instead of `python` if the environm
 python main.py --config /path/to/config --read-only
 ```
 
-Passing `--config` **without** `--read-only` enables supported edits to that file. Do not point it at your real config until you understand the limitations below. The default invocation stays read-only for SSH configuration, although group and launch-history metadata can still be saved.
+Passing `--config` **without** `--read-only` enables supported edits to that file. Do not point it at your real config until you understand the limitations below. Normal startup enables supported edits after an in-app permission prompt. Use `--read-only` to explicitly disable SSH config changes; group and launch-history metadata can still be saved.
 
 ## Data and safety
 

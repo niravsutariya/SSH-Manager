@@ -39,7 +39,9 @@ class ConnectionDialog(QDialog):
         identity_layout.addWidget(self.identity_status)
         self.identity_input.textChanged.connect(self.update_identity_status)
         self.group_input = QComboBox()
-        self.group_input.addItems(['Ungrouped', *groups])
+        self.group_input.addItem('No group', 'Ungrouped')
+        for group in groups:
+            self.group_input.addItem(group, group)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(18)
@@ -61,7 +63,7 @@ class ConnectionDialog(QDialog):
             self.username_input.setText(connection.username)
             self.port_input.setValue(connection.port)
             self.identity_input.setText(connection.identity_file)
-            self.group_input.setCurrentText(connection.group)
+            self.group_input.setCurrentIndex(max(0, self.group_input.findData(connection.group)))
             if not duplicate:
                 layout.addWidget(QLabel('Use the Rename action to change this alias.'))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
@@ -83,7 +85,7 @@ class ConnectionDialog(QDialog):
         return SSHConnection(
             alias=self.alias_input.text().strip(), hostname=self.hostname_input.text().strip(),
             username=self.username_input.text().strip(), port=self.port_input.value(),
-            identity_file=self.identity_input.text(), group=self.group_input.currentText(),
+            identity_file=self.identity_input.text(), group=self.group_input.currentData(),
             extra_options=deepcopy(self.extra_options),
         )
 

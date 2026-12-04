@@ -24,13 +24,15 @@ from app.services.connection_management import import_into_config, rename_manage
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, config_path: Path, groups_path: Path | None = None, read_only: bool = False):
+    def __init__(self, config_path: Path, groups_path: Path | None = None, read_only: bool = False,
+                 require_edit_confirmation: bool = False):
         super().__init__()
         self.config_path = config_path
         self.groups_path = groups_path
         self.history_path = (config_path.with_name(config_path.name + '.history.json')
                              if groups_path is not None else None)
         self.read_only = read_only
+        self.edit_authorized = not require_edit_confirmation
         self.edit_error = None
         self.connections = []
         self.groups = []
@@ -72,12 +74,6 @@ class MainWindow(QMainWindow):
         self.new_button.clicked.connect(self.add_connection)
         header.addWidget(self.new_button)
         layout.addLayout(header)
-        path_label = QLabel(f'Configuration: {config_path}')
-        path_label.setProperty('role', 'muted')
-        path_label.setWordWrap(True)
-        path_label.setTextFormat(Qt.TextFormat.PlainText)
-        path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        layout.addWidget(path_label)
         self.safety_label = QLabel()
         self.safety_label.setObjectName('safetyNotice')
         self.safety_label.setWordWrap(True)
@@ -242,12 +238,12 @@ class MainWindow(QMainWindow):
         self.config_hash = config_hash
         self.connections = connections
         self.groups = data['groups']
-        if self.selected_group not in ['All Connections', 'Ungrouped', *self.groups]:
+        if self.selected_group not in ['All Connections', *self.groups]:
             self.selected_group = 'All Connections'
         self.group_list.blockSignals(True)
         self.group_list.clear()
-        self.group_list.addItems(['All Connections', *self.groups, 'Ungrouped'])
-        self.group_list.setCurrentRow(['All Connections', *self.groups, 'Ungrouped'].index(self.selected_group))
+        self.group_list.addItems(['All Connections', *self.groups])
+        self.group_list.setCurrentRow(['All Connections', *self.groups].index(self.selected_group))
         self.group_list.blockSignals(False)
         self.delete_group_button.setEnabled(self.selected_group not in group_service.RESERVED_GROUPS)
         self.filter_connections()
@@ -259,6 +255,23 @@ class MainWindow(QMainWindow):
         except (OSError, ValueError, RuntimeError) as error:
             self.report_error('Unable to reload', error)
 
+    def authorize_config_edit(self):
+        if self.read_only or self.edit_error:
+            return False
+        if self.edit_authorized:
+            return True
+        answer = QMessageBox.question(
+            self, 'Allow SSH configuration changes?',
+            'Allow SSH Manager to edit your SSH configuration during this session?\n\n'
+            f'{self.config_path}\n\n'
+            'Changes affect other SSH tools. A backup is created before each existing-file change. '
+            'Imports may partially complete. You can cancel to keep browsing.',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        self.edit_authorized = answer == QMessageBox.StandardButton.Yes
+        return self.edit_authorized
+
     def report_error(self, title, error):
         if isinstance(error, ConfigChangedError):
             QMessageBox.warning(self, "SSH Config Changed", str(error))
@@ -266,6 +279,13 @@ class MainWindow(QMainWindow):
             return
         if isinstance(error, BaseException):
             log_failure(title, error)
+        if isinstance(error, PermissionError):
+            QMessageBox.critical(self, 'File access denied',
+                'The operating system denied file access. Check that your account can read and write '
+                'the SSH config and its containing folder, and the application data folder. '
+                'If macOS requests file access, allow it in System Settings > Privacy & Security. '
+                'Then retry the operation.\n\n' + str(error))
+            return
         QMessageBox.critical(self, title, str(error))
 
     def select_group(self, name):
@@ -318,7 +338,8 @@ class MainWindow(QMainWindow):
         self.detail_label.setText(
             f'Host: {connection.hostname or "Inherited / alias"}'
             f'\nUser: {connection.username or "Default"}\nPort: {connection.port}'
-            f'\nKey: {connection.identity_file or "Default"}\nGroup: {connection.group}'
+            f'\nKey: {connection.identity_file or "Default"}'
+            + (f'\nGroup: {connection.group}' if connection.group != 'Ungrouped' else '') +
             '\n\nValues shown are from this Host block; SSH defaults may also apply.')
 
     def connect_ssh(self):
@@ -381,6 +402,8 @@ class MainWindow(QMainWindow):
         connection = self.current_connection()
         if connection is None or self.edit_error:
             return
+        if not self.authorize_config_edit():
+            return
         name, accepted = QInputDialog.getText(self, 'Rename Connection',
             'New alias (references in other SSH options are not renamed):', text=connection.alias)
         if not accepted or name.strip() == connection.alias:
@@ -410,6 +433,8 @@ class MainWindow(QMainWindow):
     def import_connection_list(self):
         if self.edit_error:
             return
+        if not self.authorize_config_edit():
+            return
         path, _ = QFileDialog.getOpenFileName(self, 'Import SSH Connections', str(Path.home()), 'JSON Files (*.json)')
         if not path:
             return
@@ -431,6 +456,8 @@ class MainWindow(QMainWindow):
     def open_connection_dialog(self, existing=None, *, duplicate=False, source_alias=None):
         if self.edit_error:
             self.report_error('Read-only SSH config', self.edit_error)
+            return
+        if not self.authorize_config_edit():
             return
         dialog = ConnectionDialog(self.groups, existing, self, duplicate=duplicate)
         if duplicate:
@@ -470,6 +497,8 @@ class MainWindow(QMainWindow):
         connection = self.current_connection()
         if connection is None:
             return
+        if not self.authorize_config_edit():
+            return
         answer = QMessageBox.question(self, 'Delete connection', f"Delete '{connection.alias}' from the SSH config?",
                                       QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                       QMessageBox.StandardButton.No)
@@ -501,7 +530,7 @@ class MainWindow(QMainWindow):
         group = self.selected_group
         if group in group_service.RESERVED_GROUPS:
             return
-        answer = QMessageBox.question(self, 'Delete Group', f"Delete group '{group}'?\nConnections will move to Ungrouped.",
+        answer = QMessageBox.question(self, 'Delete Group', f"Delete group '{group}'?\nConnections will remain in All Connections.",
                                       QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                       QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:

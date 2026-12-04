@@ -34,14 +34,15 @@ def main() -> int:
             settings = load_settings(get_settings_file_path())
             config_path = Path(settings['ssh_config_path']).expanduser()
             groups_path = None
-        window = MainWindow(config_path, groups_path, read_only=args.read_only or args.config is None)
+        window = MainWindow(config_path, groups_path, read_only=args.read_only,
+                            require_edit_confirmation=args.config is None)
         window.show()
         status = get_startup_status(config_path)
         if not status['ssh_available']:
             QMessageBox.warning(window, 'OpenSSH Not Found',
                 'Install or enable the OpenSSH Client before connecting. Connection records remain available.')
         if not status['config_exists']:
-            window.statusBar().showMessage('No SSH config found at the displayed path. No file was created.')
+            window.statusBar().showMessage('No SSH config found. Add a connection to create one.')
         logger.info('Main window ready; OpenSSH available: %s', status['ssh_available'])
     except Exception as error:
         log_failure('Application startup failed', error)
