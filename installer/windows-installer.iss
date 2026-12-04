@@ -1,5 +1,5 @@
 #define AppName "SSH Manager"
-#define AppVersion "1.0.0"
+#define AppVersion "1.0.1"
 #define AppExeName "SSH Manager.exe"
 
 [Setup]

@@ -85,7 +85,7 @@ jobs:
       - name: Create checksums
         working-directory: release-assets
         run: sha256sum * > SHA256SUMS.txt
-      - name: Publish first public preview
+      - name: Publish public preview
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
