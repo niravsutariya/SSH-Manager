@@ -61,11 +61,11 @@ def test_ui_crud_search_and_groups(app, tmp_path, monkeypatch):
     assert window.selected_group == 'Work'
     pending = SSHConnection('production', 'example.com', 'ubuntu', group='Work')
     monkeypatch.setattr(ConnectionDialog, 'get_connection', lambda self: pending)
-    window.new_button.click()
+    window.new_host_action.trigger()
     window.editor.accept()
     assert connection_count(window) == 1
     assert group_service.get_connection_groups(config) == {'production': 'Work'}
-    window.new_button.click()
+    window.new_host_action.trigger()
     window.editor.accept()
     assert len(errors) == 1  # Duplicate Add must not overwrite.
     window.editor.reject()
@@ -335,7 +335,7 @@ def test_inline_editor_saves_fields(app, tmp_path, monkeypatch):
     monkeypatch.setattr(backup_service, 'get_app_config_directory', lambda: tmp_path / 'backups')
     config = tmp_path / 'config'
     window = MainWindow(config, tmp_path / 'groups.json')
-    window.new_button.click()
+    window.new_host_action.trigger()
     window.editor.alias_input.setText('new-server')
     window.editor.hostname_input.setText('example.com')
     window.editor.username_input.setText('deploy')

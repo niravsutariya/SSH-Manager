@@ -7,7 +7,7 @@ from app.services.logging_service import log_failure
 from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSplitter,
-    QVBoxLayout, QWidget, QFileDialog, QGridLayout, QScrollArea, QApplication, QStackedWidget, QToolButton, QMenu, QStyle,
+    QVBoxLayout, QWidget, QFileDialog, QGridLayout, QScrollArea, QApplication, QStackedWidget, QMenu, QStyle,
 )
 from app.config.ssh_reader import read_connections, read_connections_snapshot
 from app.config.ssh_writer import ConfigChangedError
@@ -60,9 +60,12 @@ class MainWindow(QMainWindow):
         header.addSpacing(12)
         self.new_button = QPushButton('+ New')
         self.new_button.setProperty('role', 'primary')
-        self.new_button.setAccessibleName('New connection')
-        self.new_button.setToolTip('Create a new SSH connection')
-        self.new_button.clicked.connect(self.add_connection)
+        self.new_button.setAccessibleName('Create host or group')
+        self.new_button.setToolTip('Create a new host or group')
+        new_menu = QMenu(self.new_button)
+        self.new_host_action = new_menu.addAction('New Host', self.add_connection)
+        self.add_group_button = new_menu.addAction('New Group', self.add_group)
+        self.new_button.setMenu(new_menu)
         header.addWidget(self.new_button)
         self.import_button = QPushButton('Import')
         self.import_button.clicked.connect(self.import_connection_list)
@@ -104,16 +107,10 @@ class MainWindow(QMainWindow):
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(6, 6, 6, 6)
         left_layout.setSpacing(4)
-        group_menu_button = QToolButton()
-        group_menu_button.setText('Groups')
-        group_menu_button.setAccessibleName('Manage groups')
-        group_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        group_menu = QMenu(group_menu_button)
-        self.add_group_button = group_menu.addAction('New Group…', self.add_group)
-        self.rename_group_action = group_menu.addAction('Rename Selected Group…', self.rename_selected_group)
-        self.delete_group_button = group_menu.addAction('Delete Selected Group…', self.remove_selected_group)
-        group_menu_button.setMenu(group_menu)
-        left_layout.addWidget(group_menu_button, 0, Qt.AlignmentFlag.AlignLeft)
+        groups_label = QLabel('Groups')
+        groups_label.setProperty('role', 'section')
+        groups_label.setContentsMargins(6, 0, 0, 0)
+        left_layout.addWidget(groups_label)
         splitter.addWidget(left)
         self.sidebar = left
         self.connection_list = QListWidget()
@@ -220,6 +217,9 @@ class MainWindow(QMainWindow):
         file_menu.addAction(export_action)
         self.migrate_action = file_menu.addAction('Migrate Legacy Groups…', self.migrate_groups)
         file_menu.addSeparator()
+        self.rename_group_action = file_menu.addAction('Rename Selected Group…', self.rename_selected_group)
+        self.delete_group_button = file_menu.addAction('Delete Selected Group…', self.remove_selected_group)
+        file_menu.addSeparator()
         quit_action = QAction('Quit', self)
         quit_action.setMenuRole(QAction.MenuRole.QuitRole)
         quit_action.setShortcut(QKeySequence.StandardKey.Quit)
@@ -252,6 +252,7 @@ class MainWindow(QMainWindow):
         self.edit_error = ('Read-only mode: SSH config editing is disabled.' if self.read_only
                            else get_config_edit_error(self.config_path))
         self.new_button.setEnabled(self.edit_error is None)
+        self.new_host_action.setEnabled(self.edit_error is None)
         self.import_button.setEnabled(self.edit_error is None)
         self.import_action.setEnabled(self.edit_error is None)
         self.add_group_button.setEnabled(self.edit_error is None)
