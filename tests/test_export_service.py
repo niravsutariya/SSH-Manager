@@ -50,8 +50,8 @@ def test_import_skips_duplicates_and_creates_groups(tmp_path, monkeypatch):
     connections = {c.alias: c for c in read_connections(config)}
     assert connections['prod'].hostname == 'original.example.com'
     assert connections['new'].extra_options == {'proxyjump': ['bastion']}
-    assert group_service.get_connection_groups(groups) == {'new': 'Work'}
-    assert group_service.get_groups(groups) == ['Work']
+    assert group_service.get_connection_groups(config) == {'new': 'Work'}
+    assert group_service.get_groups(config) == ['Work']
 
 
 def test_import_reports_partial_progress(tmp_path, monkeypatch):

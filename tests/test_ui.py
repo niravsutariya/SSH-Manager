@@ -10,6 +10,19 @@ from app.ui.dialogs.connection_dialog import ConnectionDialog
 from app.ui.main_window import MainWindow
 
 
+def select_first_connection(window):
+    for row in range(window.connection_list.count()):
+        window.connection_list.setCurrentRow(row)
+        if window.current_connection():
+            return
+
+
+def connection_count(window):
+    from PySide6.QtCore import Qt
+    return sum(window.connection_list.item(i).data(Qt.ItemDataRole.UserRole) is not None
+               for i in range(window.connection_list.count()))
+
+
 @pytest.fixture(scope='module')
 def app():
     return QApplication.instance() or QApplication([])
@@ -44,20 +57,20 @@ def test_ui_crud_search_and_groups(app, tmp_path, monkeypatch):
     app.processEvents()
     assert not window.edit_button.isEnabled()
     monkeypatch.setattr(QInputDialog, 'getText', lambda *args: ('Work', True))
-    window.add_group_button.click()
+    window.add_group_button.trigger()
     assert window.selected_group == 'Work'
     pending = SSHConnection('production', 'example.com', 'ubuntu', group='Work')
     monkeypatch.setattr(ConnectionDialog, 'get_connection', lambda self: pending)
     window.new_button.click()
     window.editor.accept()
-    assert window.connection_list.count() == 1
-    assert group_service.get_connection_groups(metadata) == {'production': 'Work'}
+    assert connection_count(window) == 1
+    assert group_service.get_connection_groups(config) == {'production': 'Work'}
     window.new_button.click()
     window.editor.accept()
     assert len(errors) == 1  # Duplicate Add must not overwrite.
     window.editor.reject()
     errors.clear()
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     assert window.edit_button.isEnabled()
     pending = SSHConnection('production', 'updated.example.com', 'deploy', group='Work')
     window.edit_button.click()
@@ -67,16 +80,16 @@ def test_ui_crud_search_and_groups(app, tmp_path, monkeypatch):
     window.search_input.setText('missing')
     assert window.connection_list.count() == 0 and not window.delete_button.isEnabled()
     window.search_input.setText('DEPLOY')
-    assert window.connection_list.count() == 1
-    window.connection_list.setCurrentRow(0)
+    assert connection_count(window) == 1
+    select_first_connection(window)
     monkeypatch.setattr(QMessageBox, 'question', lambda *args: QMessageBox.StandardButton.No)
     window.delete_button.click()
     assert len(read_connections(config)) == 1
     monkeypatch.setattr(QMessageBox, 'question', lambda *args: QMessageBox.StandardButton.Yes)
-    window.delete_group_button.click()
-    assert group_service.get_groups(metadata) == []
+    window.delete_group_button.trigger()
+    assert group_service.get_groups(config) == []
     assert read_connections(config)[0].alias == 'production'
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     window.delete_button.click()
     assert read_connections(config) == []
     assert not errors
@@ -91,7 +104,7 @@ def test_terminal_buttons_follow_selection(app, tmp_path, monkeypatch):
     monkeypatch.setattr(ui, 'launch_ssh_terminal', lambda *args, **kwargs: calls.append((args, kwargs)))
     window = MainWindow(config, tmp_path / 'groups.json')
     assert not window.connect_button.isEnabled() and not window.test_button.isEnabled()
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     window.connect_button.click()
     window.test_button.click()
     assert [kwargs['test_connection'] for _, kwargs in calls] == [False, True]
@@ -119,7 +132,7 @@ def test_unsafe_config_keeps_validation_and_connection_available(app, tmp_path, 
     original = f'Host production\n HostName example.com\n{directive}\n'
     config.write_text(original)
     window = MainWindow(config, tmp_path / 'groups.json')
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     assert not window.new_button.isEnabled()
     assert not window.edit_button.isEnabled() and not window.delete_button.isEnabled()
     assert window.connect_button.isEnabled() and window.test_button.isEnabled()
@@ -141,7 +154,7 @@ def test_explicit_read_only_mode(app, tmp_path):
     config = tmp_path / 'config'
     config.write_text('Host prod\n HostName example.com\n')
     window = MainWindow(config, tmp_path / 'groups.json', read_only=True)
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     assert not window.new_button.isEnabled() and not window.edit_button.isEnabled()
     assert window.validate_button.isEnabled() and window.connect_button.isEnabled()
     window.close()
@@ -162,10 +175,10 @@ def test_key_browse_and_phase6_actions(app, tmp_path, monkeypatch):
     dialog.close()
     config, groups = tmp_path / 'config', tmp_path / 'groups.json'
     config.write_text('Host prod\n HostName example.com\n ProxyCommand ssh -W %h:%p "gateway name"\n')
-    group_service.create_group('Work', groups)
-    group_service.assign_group('prod', 'Work', groups)
+    group_service.create_group('Work', config)
+    group_service.assign_group('prod', 'Work', config)
     window = MainWindow(config, groups)
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     monkeypatch.setattr(ui, 'launch_ssh_terminal', lambda *args, **kwargs: None)
     window.connect_button.click()
     timestamp = get_last_launched('prod', window.history_path)
@@ -177,16 +190,16 @@ def test_key_browse_and_phase6_actions(app, tmp_path, monkeypatch):
     window.editor.accept()
     assert {c.alias for c in read_connections(config)} == {'prod', 'prod-copy'}
     assert config.read_text().count(' ProxyCommand ssh -W %h:%p "gateway name"') == 2
-    assert group_service.get_connection_groups(groups)['prod-copy'] == 'Work'
+    assert group_service.get_connection_groups(config)['prod-copy'] == 'Work'
     assert get_last_launched('prod-copy', window.history_path) is None
     for row in range(window.connection_list.count()):
         window.connection_list.setCurrentRow(row)
-        if window.current_connection().alias == 'prod':
+        if window.current_connection() and window.current_connection().alias == 'prod':
             break
     monkeypatch.setattr(QInputDialog, 'getText', lambda *args, **kwargs: ('renamed', True))
     window.rename_button.click()
     assert {c.alias for c in read_connections(config)} == {'renamed', 'prod-copy'}
-    assert group_service.get_connection_groups(groups)['renamed'] == 'Work'
+    assert group_service.get_connection_groups(config)['renamed'] == 'Work'
     assert get_last_launched('renamed', window.history_path) == timestamp
     export = tmp_path / 'export.json'
     monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *args: (str(export), ''))
@@ -205,7 +218,7 @@ def test_phase6_mutations_disabled_read_only(app, tmp_path, monkeypatch):
     config = tmp_path / 'config'
     config.write_text('Host prod\n HostName example.com\n')
     window = MainWindow(config, tmp_path / 'groups.json', read_only=True)
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     assert not window.duplicate_button.isEnabled() and not window.rename_button.isEnabled()
     assert not window.import_button.isEnabled()
     assert window.export_button.isEnabled() and window.agent_button.isEnabled()
@@ -221,7 +234,7 @@ def test_history_not_written_for_failed_launch(app, tmp_path, monkeypatch):
     config = tmp_path / 'config'
     config.write_text('Host prod\n HostName example.com\n')
     window = MainWindow(config, tmp_path / 'groups.json')
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
 
     def fail(*args, **kwargs):
         raise RuntimeError('launch failed')
@@ -237,7 +250,7 @@ def test_stale_delete_warns_and_reloads_without_retry(app, tmp_path, monkeypatch
     config = tmp_path / 'config'
     config.write_text('Host prod\n HostName original\n')
     window = MainWindow(config, tmp_path / 'groups.json')
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     config.write_text('Host prod\n HostName external\n')
     warnings = []
     monkeypatch.setattr(QMessageBox, 'question', lambda *a: QMessageBox.StandardButton.Yes)
@@ -254,9 +267,9 @@ def test_edit_permission_cancel_then_allow(app, tmp_path, monkeypatch):
     config = tmp_path / 'config'
     config.write_text('Host prod\n HostName example.com\n')
     window = MainWindow(config, tmp_path / 'groups.json', require_edit_confirmation=True)
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     assert window.edit_button.isEnabled() and window.delete_button.isEnabled()
-    assert [window.group_list.item(i).text() for i in range(window.group_list.count())] == ['All Connections']
+    assert not hasattr(window, 'group_list')
     assert not any(str(config) in label.text() for label in window.findChildren(QLabel))
     assert 'Ungrouped' not in window.detail_label.text()
     answers = iter([QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Yes,
@@ -277,7 +290,7 @@ def test_edit_permission_cancel_then_allow(app, tmp_path, monkeypatch):
     if window.editor is not None:
         window.editor.accept()
     assert 'updated.example.com' in config.read_text()
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     window.delete_button.click()
     assert read_connections(config) == []
     assert prompts == ['Allow SSH configuration changes?', 'Allow SSH configuration changes?', 'Delete connection']
@@ -297,7 +310,7 @@ def test_inline_editor_cancel_and_stale_draft(app, tmp_path, monkeypatch):
     config.write_text(original)
     window = MainWindow(config, tmp_path / 'groups.json')
     window.show()
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     window.edit_button.click()
     assert not window.editor.isWindow()
     assert not window.sidebar.isEnabled()
@@ -305,7 +318,7 @@ def test_inline_editor_cancel_and_stale_draft(app, tmp_path, monkeypatch):
     window.editor.reject()
     assert window.editor is None and window.sidebar.isEnabled()
     assert config.read_text() == original
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     window.edit_button.click()
     window.editor.hostname_input.setText('draft.example.com')
     config.write_text('Host prod\n HostName external.example.com\n')
@@ -339,14 +352,52 @@ def test_toolbar_search_and_draft_protection(app, tmp_path):
     window.show()
     assert window.action_bar.isAncestorOf(window.search_input)
     window.search_input.setText('staging')
-    assert window.connection_list.count() == 1
+    assert connection_count(window) == 1
     window.find_action.trigger()
     assert window.search_input.selectedText() == 'staging'
-    window.connection_list.setCurrentRow(0)
+    select_first_connection(window)
     window.edit_button.click()
     assert not window.search_input.isEnabled()
     window.editor.reject()
     assert window.search_input.isEnabled()
     window.search_input.clear()
     assert window.connection_list.count() == 2
+    window.close()
+
+
+def test_grouped_sidebar_search_and_rename(app, tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+    monkeypatch.setattr(backup_service, 'get_app_config_directory', lambda: tmp_path / 'data')
+    config = tmp_path / 'config'
+    from app.config.ssh_writer import save_connection
+    save_connection(SSHConnection('prod', 'example.com', group='Work'), config)
+    save_connection(SSHConnection('git', 'github.com', group='Personal'), config)
+    window = MainWindow(config, tmp_path / 'groups.json')
+    assert window.connection_list.count() == 4  # Two headings and two connections.
+    window.connection_list.setCurrentRow(0)
+    assert window.current_connection() is None
+    assert window.connection_list.currentItem().data(Qt.ItemDataRole.UserRole + 1) == 'Work'
+    assert window.rename_group_action.isEnabled()
+    monkeypatch.setattr(QInputDialog, 'getText', lambda *a, **k: ('OTL', True))
+    window.rename_group_action.trigger()
+    assert next(c for c in read_connections(config) if c.alias == 'prod').group == 'OTL'
+    window.search_input.setText('OTL')
+    assert connection_count(window) == 1
+    window.close()
+
+
+def test_legacy_groups_require_explicit_migration(app, tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(backup_service, 'get_app_config_directory', lambda: tmp_path / 'data')
+    config, legacy = tmp_path / 'config', tmp_path / 'groups.json'
+    config.write_text('Host prod\n HostName example.com\n')
+    original = config.read_bytes()
+    legacy.write_text(json.dumps({'prod': 'Work'}))
+    window = MainWindow(config, legacy)
+    assert config.read_bytes() == original
+    assert window.migration_label.text()
+    monkeypatch.setattr(QMessageBox, 'question', lambda *a: QMessageBox.StandardButton.Yes)
+    window.migrate_action.trigger()
+    assert read_connections(config)[0].group == 'Work'
+    assert not window.migration_label.text()
     window.close()

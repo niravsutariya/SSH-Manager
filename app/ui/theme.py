@@ -30,6 +30,7 @@ def glass_stylesheet(dark: bool) -> str:
         QLineEdit#toolbarSearch {{ border-radius: 15px; padding: 7px 12px; }}
         QLabel {{ background: transparent; border: none; }}
         QLabel[role="muted"] {{ color: {muted}; font-size: 12px; }}
+        QLabel[role="groupHeading"] {{ color: {muted}; font-size: 11px; font-weight: 600; padding: 0; }}
         QLabel[role="section"] {{ color: {muted}; font-size: 11px; font-weight: 600; padding: 4px 0; }}
         QDialog#connectionEditor QLineEdit, QDialog#connectionEditor QSpinBox,
         QDialog#connectionEditor QComboBox {{ padding: 5px 8px; border-radius: 7px; }}
@@ -42,6 +43,10 @@ def glass_stylesheet(dark: bool) -> str:
         QListWidget::item {{ border: 1px solid transparent; border-radius: 10px; padding: 12px 10px; margin: 3px 0; }}
         QListWidget::item:hover {{ background: {hover}; }}
         QListWidget::item:selected {{ background: {selection}; color: {text}; border: 1px solid {border}; }}
+        QListWidget#compactConnections {{ padding: 0; }}
+        QListWidget#compactConnections::item {{ padding: 4px 6px; margin: 1px 0; border-radius: 6px; }}
+        QToolButton {{ background: transparent; color: {muted}; border: none; padding: 3px 6px; }}
+        QToolButton:hover {{ background: {hover}; border-radius: 6px; }}
         QListWidget::item:focus {{ border: 1px solid #648ed7; }}
         QLineEdit, QSpinBox, QComboBox {{ background: {field}; border: 1px solid {border}; border-radius: 9px; padding: 8px; selection-background-color: #4276c6; }}
         QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid #648ed7; }}

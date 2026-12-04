@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 from app.config.ssh_parser import parse_config, tokenize
+from app.config.group_comments import parse_groups, set_assignment, ASSIGNMENT
 from app.config.ssh_reader import MANAGED_OPTIONS
 from app.models.connection import SSHConnection
 from app.services.backup_service import create_backup
@@ -97,6 +98,7 @@ def _load(config_path: Path, expected_hash=_UNSET):
         raise ConfigChangedError("SSH config changed before reading. Refresh before saving.")
     content = original.decode("utf-8") if original is not None else ""
     ensure_config_is_safe_to_modify(content)
+    parse_groups(content)
     return original, content.splitlines(keepends=True), parse_config(content)
 
 
@@ -169,7 +171,7 @@ def _replace(config_path: Path, original: bytes | None, content: str) -> str:
 
 
 def _save_connection_unlocked(connection: SSHConnection, config_path: Path, expected_hash=_UNSET) -> None:
-    """Upsert an exact alias. Extra options and group are read-only metadata."""
+    """Upsert an exact alias. Groups are stored with the connection in the same atomic replacement."""
     validate_connection(connection)
     original, lines, blocks = _load(config_path, expected_hash)
     block = _target(blocks, connection.alias)
@@ -198,7 +200,8 @@ def _save_connection_unlocked(connection: SSHConnection, config_path: Path, expe
         if index and not lines[index - 1].endswith("\n"):
             lines[index - 1] += newline
         lines[index:index] = [f"Host {connection.alias}{newline}", *managed, newline]
-    return _replace(config_path, original, "".join(lines))
+    content = set_assignment("".join(lines), connection.alias, connection.group)
+    return _replace(config_path, original, content)
 
 
 def _rename_connection_unlocked(old_alias: str, new_alias: str, config_path: Path, expected_hash=_UNSET) -> None:
@@ -247,7 +250,8 @@ def _duplicate_connection_unlocked(source_alias: str, connection: SSHConnection,
         copied[-1] += newline
     copied.append(newline)
     lines[blocks[0].start:blocks[0].start] = copied
-    _replace(config_path, original, ''.join(lines))
+    content = set_assignment(''.join(lines), connection.alias, connection.group)
+    _replace(config_path, original, content)
 
 
 def _delete_connection_unlocked(alias: str, config_path: Path, expected_hash=_UNSET) -> None:
@@ -258,6 +262,8 @@ def _delete_connection_unlocked(alias: str, config_path: Path, expected_hash=_UN
         raise ValueError(f"No simple SSH alias found: {alias}")
     retained = []
     for line in lines[block.start:block.end]:
+        if line.strip().startswith((ASSIGNMENT, '#SSHMIcon')):
+            continue
         if not tokenize(line):
             retained.append(line)
         elif comment := _comment(line):

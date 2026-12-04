@@ -1,19 +1,21 @@
 from pathlib import Path
 from copy import deepcopy
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QAction, QKeySequence
 from app import APP_NAME, APP_VERSION, APP_DESCRIPTION, APP_AUTHOR
 from app.services.logging_service import log_failure
 from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSplitter,
-    QVBoxLayout, QWidget, QFileDialog, QGridLayout, QScrollArea, QApplication, QStackedWidget,
+    QVBoxLayout, QWidget, QFileDialog, QGridLayout, QScrollArea, QApplication, QStackedWidget, QToolButton, QMenu, QStyle,
 )
 from app.config.ssh_reader import read_connections, read_connections_snapshot
 from app.config.ssh_writer import ConfigChangedError
 from app.services.key_validation_service import validate_private_key_path
 from app.config.ssh_writer import delete_connection, save_connection, get_config_edit_error, duplicate_connection
 from app.services import group_service
+from app.services.legacy_group_service import get_groups_file, load_group_data as load_legacy_groups
+from app.services.file_version_service import get_file_hash
 from app.services.ssh_service import launch_ssh_terminal, get_effective_ssh_config
 from app.ui.dialogs.connection_dialog import ConnectionDialog
 from app.ui.theme import apply_glass_theme
@@ -87,6 +89,10 @@ class MainWindow(QMainWindow):
         self.safety_label.setWordWrap(True)
         self.safety_label.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.safety_label)
+        self.migration_label = QLabel()
+        self.migration_label.setWordWrap(True)
+        self.migration_label.setProperty('role', 'muted')
+        layout.addWidget(self.migration_label)
         splitter = QSplitter()
         splitter.setHandleWidth(14)
         layout.addWidget(splitter, 1)
@@ -95,41 +101,29 @@ class MainWindow(QMainWindow):
         left = QWidget()
         left.setObjectName('glassPanel')
         left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(18, 18, 18, 18)
-        left_layout.setSpacing(12)
-        section = QLabel('GROUPS')
-        section.setProperty('role', 'section')
-        left_layout.addWidget(section)
-        self.group_list = QListWidget()
-        self.group_list.setMaximumHeight(150)
-        self.group_list.currentTextChanged.connect(self.select_group)
-        left_layout.addWidget(self.group_list)
-        self.add_group_button = QPushButton('+ New Group')
-        self.add_group_button.clicked.connect(self.add_group)
-        group_actions = QHBoxLayout()
-        group_actions.addWidget(self.add_group_button)
-        self.delete_group_button = QPushButton('Delete Group')
-        self.delete_group_button.clicked.connect(self.remove_selected_group)
-        group_actions.addWidget(self.delete_group_button)
-        left_layout.addLayout(group_actions)
+        left_layout.setContentsMargins(6, 6, 6, 6)
+        left_layout.setSpacing(4)
+        group_menu_button = QToolButton()
+        group_menu_button.setText('Groups')
+        group_menu_button.setAccessibleName('Manage groups')
+        group_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        group_menu = QMenu(group_menu_button)
+        self.add_group_button = group_menu.addAction('New Group…', self.add_group)
+        self.rename_group_action = group_menu.addAction('Rename Selected Group…', self.rename_selected_group)
+        self.delete_group_button = group_menu.addAction('Delete Selected Group…', self.remove_selected_group)
+        group_menu_button.setMenu(group_menu)
+        left_layout.addWidget(group_menu_button, 0, Qt.AlignmentFlag.AlignLeft)
         splitter.addWidget(left)
         self.sidebar = left
-
-        middle = QWidget()
-        middle_layout = QVBoxLayout(middle)
-        middle_layout.setContentsMargins(0, 8, 0, 0)
-        middle_layout.setSpacing(12)
-        section = QLabel('CONNECTIONS')
-        section.setProperty('role', 'section')
-        middle_layout.addWidget(section)
         self.connection_list = QListWidget()
+        self.connection_list.setObjectName('compactConnections')
+        self.connection_list.setIconSize(QSize(16, 16))
         self.connection_list.currentItemChanged.connect(self.show_details)
         self.connection_list.itemDoubleClicked.connect(self.edit_connection)
-        middle_layout.addWidget(self.connection_list)
+        left_layout.addWidget(self.connection_list, 1)
         self.empty_label = QLabel('No connections. Add one to get started.')
         self.empty_label.setWordWrap(True)
-        middle_layout.addWidget(self.empty_label)
-        left_layout.addWidget(middle, 1)
+        left_layout.addWidget(self.empty_label)
 
         right = QWidget()
         right.setObjectName('glassPanel')
@@ -215,6 +209,7 @@ class MainWindow(QMainWindow):
         export_action.setShortcut(QKeySequence.StandardKey.SaveAs)
         export_action.triggered.connect(self.export_connection_list)
         file_menu.addAction(export_action)
+        self.migrate_action = file_menu.addAction('Migrate Legacy Groups…', self.migrate_groups)
         file_menu.addSeparator()
         quit_action = QAction('Quit', self)
         quit_action.setMenuRole(QAction.MenuRole.QuitRole)
@@ -242,12 +237,16 @@ class MainWindow(QMainWindow):
 
     def refresh_data(self):
         connections, config_hash = read_connections_snapshot(self.config_path)
-        data = group_service.load_group_data(self.groups_path)
+        data = group_service.load_group_data(self.config_path)
+        if get_file_hash(self.config_path) != config_hash:
+            raise ConfigChangedError('SSH config changed while loading. Refresh to load a consistent snapshot.')
         self.edit_error = ('Read-only mode: SSH config editing is disabled.' if self.read_only
                            else get_config_edit_error(self.config_path))
         self.new_button.setEnabled(self.edit_error is None)
         self.import_button.setEnabled(self.edit_error is None)
         self.import_action.setEnabled(self.edit_error is None)
+        self.add_group_button.setEnabled(self.edit_error is None)
+        self.migrate_action.setEnabled(self.edit_error is None)
         self.safety_label.setText(self.edit_error or '')
         self.safety_label.setVisible(self.edit_error is not None)
         for connection in connections:
@@ -255,15 +254,21 @@ class MainWindow(QMainWindow):
         self.config_hash = config_hash
         self.connections = connections
         self.groups = data['groups']
+        legacy_path = self.groups_path if self.groups_path is not None else get_groups_file()
+        migration_notice = ''
+        if legacy_path.is_file() and not data['legacy_migrated']:
+            try:
+                legacy = load_legacy_groups(legacy_path)
+                pending = (not set(legacy['groups']).issubset(self.groups) or
+                           any(data['assignments'].get(alias) != group for alias, group in legacy['assignments'].items()))
+                if pending:
+                    migration_notice = 'Legacy groups found. Use File → Migrate Legacy Groups to copy them into SSH config comments.'
+            except (OSError, ValueError):
+                migration_notice = 'Legacy groups could not be read. Use File → Migrate Legacy Groups for details.'
+        self.migration_label.setText(migration_notice)
+        self.migration_label.setVisible(bool(migration_notice))
         if self.selected_group not in ['All Connections', *self.groups]:
             self.selected_group = 'All Connections'
-        self.group_list.blockSignals(True)
-        self.group_list.clear()
-        self.group_list.addItems(['All Connections', *self.groups])
-        self.group_list.setFixedHeight(min(150, 54 * self.group_list.count() + 4))
-        self.group_list.setCurrentRow(['All Connections', *self.groups].index(self.selected_group))
-        self.group_list.blockSignals(False)
-        self.delete_group_button.setEnabled(self.selected_group not in group_service.RESERVED_GROUPS)
         self.filter_connections()
         self.statusBar().showMessage(f'{len(connections)} connections · System appearance')
 
@@ -306,31 +311,48 @@ class MainWindow(QMainWindow):
             return
         QMessageBox.critical(self, title, str(error))
 
-    def select_group(self, name):
-        self.selected_group = name
-        self.delete_group_button.setEnabled(name not in group_service.RESERVED_GROUPS)
-        self.filter_connections()
-
     def filter_connections(self):
         selected = self.current_connection()
         alias = selected.alias if selected else None
         query = self.search_input.text().casefold().strip()
+        self.connection_list.blockSignals(True)
         self.connection_list.clear()
-        for connection in self.connections:
-            if self.selected_group != 'All Connections' and connection.group != self.selected_group:
-                continue
-            if query not in ' '.join((connection.alias, connection.hostname, connection.username)).casefold():
-                continue
-            item = QListWidgetItem(f'{connection.alias}\n{connection.username + "@" if connection.username else ""}{connection.hostname or "(inherited hostname)"}')
-            item.setData(Qt.ItemDataRole.UserRole, connection)
-            self.connection_list.addItem(item)
-            if connection.alias == alias:
-                self.connection_list.setCurrentItem(item)
-        self.empty_label.setVisible(self.connection_list.count() == 0)
-        self.empty_label.setText('No matching connections.' if query or self.selected_group != 'All Connections' else 'No connections. Add one to get started.')
+        visible = 0
+        for group in [*self.groups, 'Ungrouped']:
+            matches = [c for c in self.connections if c.group == group and
+                       query in ' '.join((c.alias, c.hostname, c.username, group)).casefold()]
+            if group != 'Ungrouped' and (matches or not query):
+                heading = QListWidgetItem()
+                heading.setData(Qt.ItemDataRole.UserRole + 1, group)
+                heading.setSizeHint(QSize(0, 26))
+                self.connection_list.addItem(heading)
+                label = QLabel(group)
+                label.setTextFormat(Qt.TextFormat.PlainText)
+                label.setProperty('role', 'groupHeading')
+                label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                label.setContentsMargins(5, 0, 0, 0)
+                self.connection_list.setItemWidget(heading, label)
+            for connection in matches:
+                item = QListWidgetItem(self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon), connection.alias)
+                item.setToolTip(f'{connection.alias}\n{connection.username}@{connection.hostname}')
+                item.setData(Qt.ItemDataRole.UserRole, connection)
+                item.setData(Qt.ItemDataRole.UserRole + 1, group)
+                self.connection_list.addItem(item)
+                visible += 1
+                if connection.alias == alias:
+                    self.connection_list.setCurrentItem(item)
+        self.connection_list.blockSignals(False)
+        self.empty_label.setVisible(visible == 0)
+        self.empty_label.setText('No matching connections.' if query else 'Add a connection to get started.')
         self.show_details()
 
     def show_details(self, *args):
+        item = self.connection_list.currentItem()
+        if item:
+            self.selected_group = item.data(Qt.ItemDataRole.UserRole + 1) or 'Ungrouped'
+        can_manage_group = self.selected_group in self.groups and self.edit_error is None
+        self.delete_group_button.setEnabled(can_manage_group)
+        self.rename_group_action.setEnabled(can_manage_group)
         connection = self.current_connection()
         self.edit_button.setEnabled(connection is not None and self.edit_error is None)
         self.delete_button.setEnabled(connection is not None and self.edit_error is None)
@@ -496,6 +518,7 @@ class MainWindow(QMainWindow):
         for widget in (self.sidebar, self.new_button, self.import_button, self.refresh_button, self.search_input):
             widget.setEnabled(False)
         self.import_action.setEnabled(False)
+        self.migrate_action.setEnabled(False)
         self.editor.hostname_input.setFocus() if existing else self.editor.alias_input.setFocus()
 
     def close_editor(self):
@@ -532,7 +555,7 @@ class MainWindow(QMainWindow):
                 raise ValueError('That alias already exists. Select it and choose Edit.')
             if existing is not None and not duplicate and connection.alias.casefold() not in aliases:
                 raise ValueError('That alias was removed externally. Refresh before editing.')
-            data = group_service.load_group_data(self.groups_path)
+            data = group_service.load_group_data(self.config_path)
             if connection.group != 'Ungrouped' and connection.group not in data['groups']:
                 raise ValueError('That group was removed externally. Refresh before saving.')
             if duplicate:
@@ -546,13 +569,10 @@ class MainWindow(QMainWindow):
             else:
                 self.report_error('Unable to save connection', error)
             return
-        try:
-            group_service.assign_group(connection.alias, connection.group, self.groups_path)
-        except (OSError, ValueError, RuntimeError) as error:
-            self.report_error('Connection saved, but group assignment failed', error)
         self.close_editor()
         for row in range(self.connection_list.count()):
-            if self.connection_list.item(row).data(Qt.ItemDataRole.UserRole).alias == connection.alias:
+            record = self.connection_list.item(row).data(Qt.ItemDataRole.UserRole)
+            if record and record.alias == connection.alias:
                 self.connection_list.setCurrentRow(row)
                 break
 
@@ -575,18 +595,16 @@ class MainWindow(QMainWindow):
         except (OSError, ValueError, RuntimeError) as error:
             self.report_error('Unable to delete connection', error)
             return
-        try:
-            group_service.assign_group(connection.alias, 'Ungrouped', self.groups_path)
-        except (OSError, ValueError, RuntimeError) as error:
-            self.report_error('Connection deleted, but group cleanup failed', error)
         self.reload()
 
     def add_group(self):
+        if not self.authorize_config_edit():
+            return
         name, accepted = QInputDialog.getText(self, 'New Group', 'Group name:')
         if not accepted:
             return
         try:
-            group_service.create_group(name.strip(), self.groups_path)
+            group_service.create_group(name.strip(), self.config_path, expected_hash=self.config_hash)
             self.selected_group = name.strip()
             self.refresh_data()
         except (OSError, ValueError, RuntimeError) as error:
@@ -594,16 +612,48 @@ class MainWindow(QMainWindow):
 
     def remove_selected_group(self):
         group = self.selected_group
-        if group in group_service.RESERVED_GROUPS:
+        if group in group_service.RESERVED_GROUPS or not self.authorize_config_edit():
             return
-        answer = QMessageBox.question(self, 'Delete Group', f"Delete group '{group}'?\nConnections will remain in All Connections.",
+        answer = QMessageBox.question(self, 'Delete Group', f"Delete group '{group}'?\nConnections will remain in the sidebar without a group.",
                                       QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                       QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
-            group_service.delete_group(group, self.groups_path)
+            group_service.delete_group(group, self.config_path, expected_hash=self.config_hash)
             self.selected_group = 'All Connections'
             self.refresh_data()
         except (OSError, ValueError, RuntimeError) as error:
             self.report_error('Unable to delete group', error)
+
+    def rename_selected_group(self):
+        if self.selected_group not in self.groups or not self.authorize_config_edit():
+            return
+        name, accepted = QInputDialog.getText(self, 'Rename Group', 'Group name:', text=self.selected_group)
+        if not accepted or name.strip() == self.selected_group:
+            return
+        try:
+            group_service.rename_group(self.selected_group, name.strip(), self.config_path, expected_hash=self.config_hash)
+            self.selected_group = name.strip()
+            self.refresh_data()
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to rename group', error)
+
+    def migrate_groups(self):
+        if not self.authorize_config_edit():
+            return
+        path = self.groups_path if self.groups_path is not None else get_groups_file()
+        if not path.is_file():
+            QMessageBox.information(self, 'Legacy Groups', 'No legacy groups file was found.')
+            return
+        answer = QMessageBox.question(self, 'Migrate Legacy Groups',
+            'Copy legacy groups into SSH config comments? The existing JSON file will be kept as a recovery copy.',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            group_service.migrate_legacy_groups(path, self.config_path, expected_hash=self.config_hash)
+            self.refresh_data()
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to migrate groups', error)

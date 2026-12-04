@@ -2,6 +2,7 @@ import hashlib
 from pathlib import Path
 
 from app.config.ssh_parser import parse_config
+from app.config.group_comments import parse_groups
 from app.models.connection import SSHConnection
 
 MANAGED_OPTIONS = {"hostname", "user", "port", "identityfile"}
@@ -21,6 +22,7 @@ def read_connections_snapshot(config_path: Path):
         content = config_path.read_bytes()
     except FileNotFoundError:
         return [], None
+    groups = parse_groups(content.decode('utf-8'))
     connections = []
     for block in parse_config(content.decode("utf-8")):
         if not block.is_simple_alias:
@@ -34,6 +36,7 @@ def read_connections_snapshot(config_path: Path):
             raise ValueError(f"Invalid port for {block.patterns[0]}")
         connections.append(SSHConnection(
             alias=block.patterns[0],
+            group=groups['assignments'].get(block.patterns[0], 'Ungrouped'),
             hostname=first_value(options, "hostname"),
             username=first_value(options, "user"),
             port=port,

@@ -144,14 +144,15 @@ def test_private_files_and_key_warnings(tmp_path):
 
 
 def test_import_stops_on_external_change_between_entries(tmp_path, monkeypatch):
-    from app.services import group_service
+    import app.services.connection_management as management
     config, exported, groups = (tmp_path / n for n in ('config', 'export.json', 'groups.json'))
     export_connections([SSHConnection('first', 'one'), SSHConnection('second', 'two')], exported)
-    assign = group_service.assign_group
-    def external_edit(alias, group, path):
-        assign(alias, group, path)
+    save = management._save_connection_unlocked
+    def external_edit(connection, path, expected_hash):
+        saved_hash = save(connection, path, expected_hash)
         config.write_text('Host external\n HostName preserved\n')
-    monkeypatch.setattr(group_service, 'assign_group', external_edit)
+        return saved_hash
+    monkeypatch.setattr(management, '_save_connection_unlocked', external_edit)
     with pytest.raises(writer.ConfigChangedError, match='Saved 1'):
         import_into_config(exported, config, groups, expected_hash=None)
     assert config.read_text() == 'Host external\n HostName preserved\n'

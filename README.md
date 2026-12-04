@@ -92,31 +92,31 @@ From the project root:
 python main.py --config examples/ssh_config
 ```
 
-On Windows, use `.\.venv\Scripts\python.exe` instead of `python` if the environment is not active. This edits only the demo configuration and stores its group/history sidecars beside it. Demo addresses are examples, not working servers.
+On Windows, use `.\.venv\Scripts\python.exe` instead of `python` if the environment is not active. This edits only the demo configuration and stores groups as comments in that file and a history sidecar beside it. Demo addresses are examples, not working servers.
 
 ```bash
 # Inspect any config without enabling edits
 python main.py --config /path/to/config --read-only
 ```
 
-Passing `--config` **without** `--read-only` enables supported edits to that file. Do not point it at your real config until you understand the limitations below. Normal startup enables supported edits after an in-app permission prompt. Use `--read-only` to explicitly disable SSH config changes; group and launch-history metadata can still be saved.
+Passing `--config` **without** `--read-only` enables supported edits to that file. Do not point it at your real config until you understand the limitations below. Normal startup enables supported edits after an in-app permission prompt. Use `--read-only` to explicitly disable SSH config changes; group changes are also disabled because they modify the SSH config. Launch history can still be saved.
 
 ## Data and safety
 
 | Data | macOS | Windows |
 | --- | --- | --- |
 | SSH config | `~/.ssh/config` | `%USERPROFILE%\.ssh\config` |
-| Settings, groups, history, backups | `~/Library/Application Support/SSH Manager/` | `%LOCALAPPDATA%\SSH Manager\` |
+| Settings, history, backups | `~/Library/Application Support/SSH Manager/` | `%LOCALAPPDATA%\SSH Manager\` |
 | Diagnostics | `~/Library/Logs/SSH Manager/` | `%LOCALAPPDATA%\SSH Manager\Logs\` |
 
-Settings, group assignments, and history live separately from OpenSSH. JSON exports contain hostnames, usernames, aliases, and key paths: **treat them as private**. Logs stay local; there is no automatic crash-report upload or update service.
+Groups and assignments live in SSH config comments. Settings and history remain separate from OpenSSH. JSON exports contain hostnames, usernames, aliases, and key paths: **treat them as private**. Logs stay local; there is no automatic crash-report upload or update service.
 
 ### Current limits
 
 - Only unambiguous single-alias `Host` blocks are editable. `Include`/`Match` anywhere in the main file block mutations; included aliases are not listed recursively.
 - OpenSSH interprets the complete configuration when connecting or validating. `Match exec` can execute local commands even during `ssh -G`; only evaluate configs you trust.
 - Hash checks and a persistent `.ssh-manager.lock` file protect cooperating writers. They cannot eliminate the final race with an unrelated editor. Do not delete the lock file while the app is running.
-- Rename replaces the SSH config atomically. Separate group/history updates are not part of that transaction.
+- Rename replaces the SSH config atomically. Group comments are included in that transaction. History updates are separate.
 - Batch import validates records first but writes them individually. Earlier imports remain if a later entry fails; the error reports progress. Existing aliases are skipped.
 - Windows ACLs are not audited by the private-key permission indicator. The app does not automatically change existing key or config permissions.
 - Test Connection executes a remote `printf` command; servers that disallow remote commands may reject it even when interactive access works.
@@ -137,6 +137,24 @@ Build on the target OS. PyInstaller does not cross-compile these packages. Gener
 ## Roadmap
 
 Priorities are transactional batch import and metadata recovery, broader OpenSSH diagnostics, careful Include/Match support, and manual verification on clean macOS and Windows machines. Signing, notarization, and automatic updates are not implemented.
+
+## Groups in SSH config
+
+Group names appear as compact text headings above their connections in the sidebar. Select a heading or a connection, then use the **Groups** menu to create, rename, or delete a group. Search also matches group names. Ungrouped connections remain visible without an extra heading.
+
+```sshconfig
+#SSHM_GROUP:4E27D118-F7B0-4288-A75C-9E9CAD67EFBC:::OTL
+
+Host staging
+    HostName staging.example.com
+    #SSHMGroup 4E27D118-F7B0-4288-A75C-9E9CAD67EFBC
+```
+
+Definitions belong before the first Host or Match section; assignments belong inside simple Host blocks. UUIDs remain stable when a group is renamed. Empty groups are supported. OpenSSH ignores these comments. Unrelated comments, including existing `#SSHMIcon` markers, are preserved when editing.
+
+For existing installations, choose **File → Migrate Legacy Groups…**. Migration copies `groups.json` into one backed-up, atomic SSH config update and leaves the JSON file unchanged for recovery. Conflicting assignments or missing aliases stop migration without partial changes; resolve these in the legacy data before retrying. Migration is never automatic on startup. Once migrated, SSH config comments are the source of truth; older app versions using JSON will not see subsequent group changes.
+
+Group edits use the same permissions, lock, hash checks, and Include/Match restrictions as connection edits. Invalid or ambiguous group metadata is rejected. JSON connection export/import preserves group names; importing into a different config uses that config's existing UUID for the name, or generates a new one.
 
 ## Author
 

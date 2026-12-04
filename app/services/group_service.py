@@ -1,99 +1,100 @@
-import json
-import os
-import tempfile
+"""Groups live in SSH config; every mutation uses the config writer's transaction."""
 from pathlib import Path
-from app.config.ssh_paths import get_app_config_directory
-
-RESERVED_GROUPS = {'All Connections', 'Ungrouped'}
-
-
-def get_groups_file() -> Path:
-    return get_app_config_directory() / 'groups.json'
+from app.config.ssh_paths import get_ssh_config_path
+from app.config.group_comments import (parse_groups, ensure_group, set_assignment,
+                                       validate_group, RESERVED_GROUPS, DEFINITION, ASSIGNMENT, MIGRATED, group_id)
+from app.config.ssh_writer import _load, _replace, _UNSET
+from app.services.config_lock_service import lock_ssh_config
 
 
-def validate_group(name: str) -> None:
-    if (not isinstance(name, str) or not name.strip() or name != name.strip()
-            or name in RESERVED_GROUPS or any(ord(c) < 32 for c in name)):
-        raise ValueError('Enter a nonempty group name other than All Connections or Ungrouped.')
-
-
-def load_group_data(path: Path | None = None) -> dict:
-    path = path if path is not None else get_groups_file()
-    if not path.exists():
-        return {'groups': [], 'assignments': {}}
-    data = json.loads(path.read_text(encoding='utf-8'))
-    if not isinstance(data, dict):
-        raise ValueError('Invalid groups data: expected an object.')
-    if not isinstance(data.get('assignments'), dict) and all(isinstance(v, str) for v in data.values()):
-        data = {'groups': list(dict.fromkeys(data.values())), 'assignments': data}
-    if not isinstance(data.get('groups'), list) or not isinstance(data.get('assignments'), dict):
-        raise ValueError('Invalid groups data.')
-    for name in data['groups']:
-        validate_group(name)
-    if len(set(data['groups'])) != len(data['groups']):
-        raise ValueError('Duplicate groups in groups.json.')
-    for alias, group in data['assignments'].items():
-        if not isinstance(alias, str) or not alias or not isinstance(group, str) or group not in data['groups']:
-            raise ValueError('Invalid group assignment.')
-    return data
-
-
-def _save(data: dict, path: Path | None) -> None:
-    path = path if path is not None else get_groups_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = None
+def load_group_data(path: Path | None = None):
+    path = path if path is not None else get_ssh_config_path()
     try:
-        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as stream:
-            temporary = Path(stream.name)
-            json.dump(data, stream, indent=4)
-            stream.write('\n')
-        os.replace(temporary, path)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+        return parse_groups(path.read_bytes().decode('utf-8'))
+    except FileNotFoundError:
+        return parse_groups('')
 
 
-def get_groups(path: Path | None = None) -> list[str]:
+def get_groups(path=None):
     return load_group_data(path)['groups']
 
 
-def get_connection_groups(path: Path | None = None) -> dict[str, str]:
+def get_connection_groups(path=None):
     return load_group_data(path)['assignments']
 
 
-def create_group(name: str, path: Path | None = None) -> None:
+def _change(path, transform, expected_hash):
+    path = path if path is not None else get_ssh_config_path()
+    with lock_ssh_config(path):
+        original, lines, _ = _load(path, expected_hash)
+        content = ''.join(lines)
+        parse_groups(content)
+        updated = transform(content)
+        parse_groups(updated)
+        return _replace(path, original, updated)
+
+
+def create_group(name, path=None, expected_hash=_UNSET):
     validate_group(name)
-    data = load_group_data(path)
-    if name in data['groups']:
-        raise ValueError('That group already exists.')
-    data['groups'].append(name)
-    _save(data, path)
+    def transform(content):
+        if name in parse_groups(content)['groups']:
+            raise ValueError('That group already exists.')
+        return ensure_group(content, name)[0]
+    return _change(path, transform, expected_hash)
 
 
-def assign_group(alias: str, group: str, path: Path | None = None) -> None:
-    data = load_group_data(path)
-    if group == 'Ungrouped':
-        data['assignments'].pop(alias, None)
-    elif group in data['groups']:
-        data['assignments'][alias] = group
-    else:
-        raise ValueError('The selected group no longer exists.')
-    _save(data, path)
+def assign_group(alias, group, path=None, expected_hash=_UNSET):
+    return _change(path, lambda content: set_assignment(content, alias, group), expected_hash)
 
 
-def delete_group(name: str, path: Path | None = None) -> None:
-    validate_group(name)
-    data = load_group_data(path)
-    if name not in data['groups']:
-        raise ValueError('Group does not exist.')
-    data['groups'].remove(name)
-    data['assignments'] = {alias: group for alias, group in data['assignments'].items() if group != name}
-    _save(data, path)
+def delete_group(name, path=None, expected_hash=_UNSET):
+    def transform(content):
+        data = parse_groups(content)
+        if name not in data['groups']:
+            raise ValueError('Group does not exist.')
+        identifier = next(key for key, value in data['ids'].items() if value == name)
+        retained = []
+        for line in content.splitlines(keepends=True):
+            text = line.strip()
+            if text.startswith(DEFINITION) and group_id(text[len(DEFINITION):].split(':::', 1)[0]) == identifier:
+                continue
+            if text.startswith(ASSIGNMENT) and group_id(text.split()[1]) == identifier:
+                continue
+            retained.append(line)
+        return ''.join(retained)
+    return _change(path, transform, expected_hash)
 
 
-def rename_assignment(old_alias: str, new_alias: str, path: Path | None = None) -> None:
-    data = load_group_data(path)
-    data['assignments'].pop(new_alias, None)
-    if old_alias in data['assignments']:
-        data['assignments'][new_alias] = data['assignments'].pop(old_alias)
-    _save(data, path)
+def rename_group(old_name, new_name, path=None, expected_hash=_UNSET):
+    validate_group(new_name)
+    def transform(content):
+        data = parse_groups(content)
+        if old_name not in data['groups'] or new_name in data['groups']:
+            raise ValueError('Group is missing or the new name already exists.')
+        lines = content.splitlines(keepends=True)
+        for i, line in enumerate(lines):
+            text = line.strip()
+            if text.startswith(DEFINITION) and text.split(':::', 1)[1] == old_name:
+                ending = '\r\n' if line.endswith('\r\n') else '\n'
+                lines[i] = text.split(':::', 1)[0] + ':::' + new_name + ending
+        return ''.join(lines)
+    return _change(path, transform, expected_hash)
+
+
+def migrate_legacy_groups(legacy_path, config_path, expected_hash=_UNSET):
+    from app.services.legacy_group_service import load_group_data as load_legacy
+    legacy = load_legacy(legacy_path)
+    def transform(content):
+        data = parse_groups(content)
+        if data['legacy_migrated']:
+            return content
+        for name in legacy['groups']:
+            content, _ = ensure_group(content, name)
+        for alias, name in legacy['assignments'].items():
+            if alias in data['assignments'] and data['assignments'][alias] != name:
+                raise ValueError(f'Conflicting group for {alias}; resolve it before migration.')
+            content = set_assignment(content, alias, name)
+        newline = '\r\n' if '\r\n' in content else '\n'
+        return MIGRATED + newline + content
+    # Leave the legacy file unchanged as a recovery copy. Migration is idempotent.
+    return _change(config_path, transform, expected_hash)
