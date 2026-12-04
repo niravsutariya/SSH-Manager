@@ -1,4 +1,5 @@
 import base64
+import getpass
 import os
 import shlex
 import shutil
@@ -163,6 +164,12 @@ def test_effective_config_uses_real_wildcards_and_include(tmp_path):
         pytest.skip('OpenSSH unavailable')
     extra = tmp_path / 'included.conf'
     extra.write_text('Host production\n User deploy\n IdentityFile ~/key-one\n IdentityFile ~/key-two\n')
+    if os.name == 'nt':
+        # pytest's Windows temp ACL includes OWNER RIGHTS, which OpenSSH rejects
+        # on included files. Restrict only this disposable integration fixture.
+        subprocess.run(['icacls', str(extra), '/inheritance:r', '/grant:r',
+                        getpass.getuser() + ':(F)', '/remove', '*S-1-3-4'],
+                       capture_output=True, text=True, check=True)
     path = tmp_path / 'config'
     path.write_text(f'Include "{extra.as_posix()}"\nHost production\n HostName example.com\nHost *\n Port 2222\n')
     settings = ssh.get_effective_ssh_config('production', path)
