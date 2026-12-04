@@ -20,6 +20,14 @@ def glass_stylesheet(dark: bool) -> str:
                                         stop:0 {start}, stop:1 {end});
         }}
         QWidget#glassPanel {{ background: {panel}; border: 1px solid {border}; border-radius: 18px; }}
+        QWidget#glassActionBar {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                                        stop:0 {hover}, stop:1 {panel});
+            border: 1px solid {border}; border-radius: 18px;
+        }}
+        QLabel#toolbarTitle {{ font-size: 16px; font-weight: 700; padding: 0 4px; }}
+        QWidget#glassActionBar QPushButton {{ border-radius: 14px; padding: 7px 12px; }}
+        QLineEdit#toolbarSearch {{ border-radius: 15px; padding: 7px 12px; }}
         QLabel {{ background: transparent; border: none; }}
         QLabel[role="muted"] {{ color: {muted}; font-size: 12px; }}
         QLabel[role="section"] {{ color: {muted}; font-size: 11px; font-weight: 600; padding: 4px 0; }}

@@ -330,3 +330,23 @@ def test_inline_editor_saves_fields(app, tmp_path, monkeypatch):
     assert window.editor is None
     assert read_connections(config)[0].username == 'deploy'
     window.close()
+
+
+def test_toolbar_search_and_draft_protection(app, tmp_path):
+    config = tmp_path / 'config'
+    config.write_text('Host production\n HostName prod.example.com\nHost staging\n HostName stage.example.com\n')
+    window = MainWindow(config, tmp_path / 'groups.json')
+    window.show()
+    assert window.action_bar.isAncestorOf(window.search_input)
+    window.search_input.setText('staging')
+    assert window.connection_list.count() == 1
+    window.find_action.trigger()
+    assert window.search_input.selectedText() == 'staging'
+    window.connection_list.setCurrentRow(0)
+    window.edit_button.click()
+    assert not window.search_input.isEnabled()
+    window.editor.reject()
+    assert window.search_input.isEnabled()
+    window.search_input.clear()
+    assert window.connection_list.count() == 2
+    window.close()
