@@ -879,7 +879,7 @@ def test_forwarding_modal_add_copy_edit_cancel_and_save(app, tmp_path, monkeypat
     assert form.prefix.text() == 'ssh -R'
     assert overlay.save.isEnabled()
     form.copy.click()
-    assert '-R 9000:localhost:3000' in app.clipboard().text()
+    assert app.clipboard().text() == expected.replace('-L', '-R').replace('8000:localhost:80', '9000:localhost:3000')
     overlay.save.click()
     assert not editor.rows_container.isHidden()
     window.save_current_editor()
