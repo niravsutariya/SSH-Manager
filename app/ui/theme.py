@@ -42,6 +42,7 @@ def glass_stylesheet(dark: bool) -> str:
         QToolButton[role="identityAction"] {{ padding: 0; font-size: 13px; border-radius: 4px; }}
         QToolButton#addIdentity {{ color: #ff9500; font-size: 16px; }}
         QToolButton#removeIdentity {{ color: {'#ff7272' if dark else '#bd3030'}; font-size: 16px; }}
+        QPushButton[role="forwardMode"]:checked {{ background: #3468b8; color: white; }}
         QWidget#optionOverlay {{ background: rgba(0, 0, 0, 125); }}
         QFrame#optionModal {{ background: {start}; border: 1px solid {border}; border-radius: 14px; }}
         QFrame#optionModal QLineEdit, QFrame#optionModal QComboBox {{ padding: 5px 8px; border-radius: 7px; }}

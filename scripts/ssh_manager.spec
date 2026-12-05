@@ -7,7 +7,7 @@ from app import APP_NAME, APP_VERSION, APP_COPYRIGHT
 mac = sys.platform == 'darwin'
 icon = str(root / 'assets' / 'icons' / ('app.icns' if mac else 'app.ico'))
 a = Analysis([str(root / 'main.py')], pathex=[str(root)],
-             datas=[(str(root / 'assets/sponsor'), 'assets/sponsor'), (str(root / 'assets/connection-icons'), 'assets/connection-icons'), (str(root / 'assets' / 'icons' / 'app.png'), 'assets/icons'),
+             datas=[(str(root / 'assets/forwarding'), 'assets/forwarding'), (str(root / 'assets/sponsor'), 'assets/sponsor'), (str(root / 'assets/connection-icons'), 'assets/connection-icons'), (str(root / 'assets' / 'icons' / 'app.png'), 'assets/icons'),
                     (str(root / 'build/third-party-notices'), 'licenses')],
              excludes=['pytest', 'PIL', 'PySide6.QtSvg', 'PySide6.QtNetwork'],
              hiddenimports=[], noarchive=False)

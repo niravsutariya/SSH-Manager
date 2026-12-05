@@ -8,6 +8,7 @@ from app.config.ssh_parser import tokenize
 from app.config.ssh_writer import validate_connection
 from app.models.connection import SSHConnection
 from app.ui.hover_row import HoverRow
+from app.services.forwarding_service import FORWARDING_KEYS
 
 EXCLUDED = {'host', 'match', 'include', 'hostname', 'user', 'port', 'identityfile'}
 CATALOG = {key.lower(): (key, metadata) for key, metadata in SSH_OPTIONS.items()
@@ -29,7 +30,7 @@ class OptionForm(QWidget):
         key.setAccessibleName('SSH option key')
         key.setFixedWidth(200)
         key.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        key.addItems(sorted(item[0] for item in CATALOG.values()))
+        key.addItems(sorted(item[0] for name, item in CATALOG.items() if name not in FORWARDING_KEYS))
         known = CATALOG.get(name.lower())
         name = known[0] if known else name
         if name and key.findText(name) == -1:
@@ -147,6 +148,9 @@ class OptionForm(QWidget):
         if name and name.lower() not in CATALOG:
             self.advanced.setChecked(True)
 
+    def focus_input(self):
+        (self.custom_key if self.advanced.isChecked() else self.key).setFocus()
+
     def option_name(self):
         return (self.custom_key.text() if self.advanced.isChecked() else self.key.currentText()).strip()
 
@@ -192,14 +196,19 @@ class OptionOverlay(QWidget):
         layout.addStretch()
         self.panel = panel = QFrame()
         panel.setObjectName('optionModal')
-        panel.setFixedSize(min(560, self.width() - 24), min(260, self.height() - 24))
+        panel.setFixedSize(min(editor.modal_size[0], self.width() - 24), min(editor.modal_size[1], self.height() - 24))
         content = QVBoxLayout(panel)
         content.setContentsMargins(18, 18, 18, 18)
-        title = QLabel('Modify SSH Option' if record else 'Add SSH Option')
+        title = QLabel(editor.modal_title or (f'Edit {editor.item_name}' if record else f'Add {editor.item_name}'))
         title.setObjectName('editorTitle')
-        content.addWidget(title)
+        heading = QHBoxLayout()
+        heading.addWidget(title)
+        heading.addStretch()
+        content.addLayout(heading)
         name, value = (record[1].text(), record[2].text()) if record else ('', '')
-        self.form = OptionForm(name, value)
+        self.form = editor.create_form(name, value)
+        if hasattr(self.form, 'header_controls'):
+            heading.addWidget(self.form.header_controls)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(self.form)
@@ -211,11 +220,13 @@ class OptionOverlay(QWidget):
         self.error.setProperty('role', 'muted')
         content.addWidget(self.error)
         actions = QHBoxLayout()
+        if hasattr(self.form, 'copy'):
+            actions.addWidget(self.form.copy)
         actions.addStretch()
         self.cancel = QPushButton('Cancel')
         self.cancel.clicked.connect(self.dismiss)
         actions.addWidget(self.cancel)
-        self.save = QPushButton('Save Changes' if record else 'Add Option')
+        self.save = QPushButton('Save Changes' if record else f'Add {editor.item_name}')
         self.save.setProperty('role', 'primary')
         self.save.clicked.connect(self.commit)
         actions.addWidget(self.save)
@@ -223,7 +234,6 @@ class OptionOverlay(QWidget):
         layout.addWidget(panel, 0, Qt.AlignmentFlag.AlignHCenter)
         layout.addStretch()
         self.form.changed.connect(self.update_validity)
-        self.form.advanced.toggled.connect(self.update_validity)
         self.update_validity()
         self.escape = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
         self.escape.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -236,12 +246,12 @@ class OptionOverlay(QWidget):
             child.setEnabled(False)
         self.show()
         self.raise_()
-        (self.form.custom_key if self.form.advanced.isChecked() else self.form.key).setFocus()
+        self.form.focus_input()
 
     def eventFilter(self, watched, event):
         if watched is self.parentWidget() and event.type() == QEvent.Type.Resize:
             self.setGeometry(watched.rect())
-            self.panel.setFixedSize(min(560, self.width() - 24), min(260, self.height() - 24))
+            self.panel.setFixedSize(min(self.editor.modal_size[0], self.width() - 24), min(self.editor.modal_size[1], self.height() - 24))
         return super().eventFilter(watched, event)
 
     def update_validity(self, *args):
@@ -280,6 +290,10 @@ class OptionOverlay(QWidget):
 
 class SSHOptionsEditor(QWidget):
     changed = Signal()
+    section_name = 'SSH Options'
+    item_name = 'SSH Option'
+    modal_title = None
+    modal_size = (560, 260)
 
     def __init__(self, options, parent=None):
         super().__init__(parent)
@@ -295,10 +309,10 @@ class SSHOptionsEditor(QWidget):
         self.toggle.setCheckable(True)
         self.toggle.setChecked(True)
         self.toggle.setArrowType(Qt.ArrowType.DownArrow)
-        self.toggle.setAccessibleName('Fold or unfold SSH options')
-        self.toggle.setToolTip('Fold or unfold SSH options')
+        self.toggle.setAccessibleName(f'Fold or unfold {self.section_name}')
+        self.toggle.setToolTip(f'Fold or unfold {self.section_name}')
         header.addWidget(self.toggle)
-        title = QLabel('SSH Options')
+        title = QLabel(self.section_name)
         title.setProperty('role', 'groupHeading')
         header.addWidget(title)
         header.addStretch()
@@ -307,8 +321,8 @@ class SSHOptionsEditor(QWidget):
         self.add_button.setObjectName('addIdentity')
         self.add_button.setProperty('role', 'identityAction')
         self.add_button.setFixedSize(22, 22)
-        self.add_button.setAccessibleName('Add SSH option')
-        self.add_button.setToolTip('Add SSH option')
+        self.add_button.setAccessibleName(f'Add {self.item_name}')
+        self.add_button.setToolTip(f'Add {self.item_name}')
         self.add_button.clicked.connect(lambda: self.open_form())
         header.addWidget(self.add_button)
         layout.addLayout(header)
@@ -321,6 +335,9 @@ class SSHOptionsEditor(QWidget):
         for name, values in options.items():
             for value in values:
                 self.add_row(name, value)
+
+    def create_form(self, name, value):
+        return OptionForm(name, value)
 
     def set_expanded(self, expanded):
         self.rows_container.setVisible(expanded)
@@ -347,7 +364,7 @@ class SSHOptionsEditor(QWidget):
         remove.setObjectName('removeIdentity')
         info.setText('ⓘ')
         edit.setText('✎')
-        for button, title in ((remove, 'Remove SSH option'), (info, 'SSH option information'), (edit, 'Edit SSH option')):
+        for button, title in ((remove, f'Remove {self.item_name}'), (info, f'{self.item_name} information'), (edit, f'Edit {self.item_name}')):
             button.setAccessibleName(title)
             button.setToolTip(title)
             button.setProperty('role', 'identityAction')

@@ -837,3 +837,69 @@ def test_option_without_choices_uses_textbox(app):
     assert not form.switch.isHidden()
     assert form.switch.isChecked()
     form.close()
+
+
+def test_forwarding_modal_add_copy_edit_cancel_and_save(app, tmp_path, monkeypatch):
+    from app.ui.forwarding_editor import ForwardingForm
+    monkeypatch.setattr(backup_service, 'get_app_config_directory', lambda: tmp_path / 'data')
+    config = tmp_path / 'config'
+    config.write_text('Host prod\n HostName example.com\n LocalForward 8000 localhost:80 # keep\n TCPKeepAlive yes\n')
+    window = MainWindow(config, tmp_path / 'groups.json')
+    select_first_connection(window)
+    window.show()
+    app.processEvents()
+    editor = window.editor.forwarding_editor
+    assert editor.options() == {'localforward': ['8000 localhost:80 # keep']}
+    assert 'localforward' not in window.editor.options_editor.options()
+    editor.open_form(editor.rows[0])
+    overlay = editor.overlay
+    form = overlay.form
+    assert isinstance(form, ForwardingForm)
+    assert not overlay.isWindow()
+    assert form.validate() == ('localforward', '8000 localhost:80 # keep')
+    assert not form.diagram.pixmap().isNull()
+    assert form.diagram.pixmap().hasAlphaChannel()
+    form.copy.click()
+    assert '-L 8000:localhost:80' in app.clipboard().text()
+    assert app.clipboard().text().endswith('example.com')
+    form.listen.setText('9000')
+    overlay.cancel.click()
+    assert not window.editor.is_dirty()
+    editor.toggle.click()
+    assert editor.rows_container.isHidden()
+    editor.add_button.click()
+    overlay = editor.overlay
+    form = overlay.form
+    assert not overlay.save.isEnabled()
+    assert not form.copy.isEnabled()
+    form.remote.click()
+    form.listen.setText('9000')
+    form.destination.setText('3000')
+    assert form.prefix.text() == 'ssh -R'
+    assert overlay.save.isEnabled()
+    form.copy.click()
+    assert '-R 9000:localhost:3000' in app.clipboard().text()
+    overlay.save.click()
+    assert not editor.rows_container.isHidden()
+    window.save_current_editor()
+    saved = read_connections(config)[0]
+    assert saved.extra_options['localforward'] == ['8000 localhost:80 # keep']
+    assert saved.extra_options['remoteforward'] == ['9000 localhost:3000']
+    assert saved.extra_options['tcpkeepalive'] == ['yes']
+    window.close()
+
+
+def test_advanced_forwarding_keeps_raw_value(app):
+    from app.ui.ssh_options_editor import OptionForm
+    dialog = ConnectionDialog([], SSHConnection('prod', 'example.com', extra_options={
+        'localforward': ['/tmp/listener.sock /tmp/service.sock'], 'remoteforward': ['8080']}))
+    dialog.show()
+    editor = dialog.forwarding_editor
+    for record in editor.rows:
+        editor.open_form(record)
+        assert isinstance(editor.overlay.form, OptionForm)
+        editor.overlay.save.click()
+    assert not dialog.is_dirty()
+    editor.remove_row(editor.rows[0])
+    assert 'localforward' not in dialog.get_connection().extra_options
+    dialog.close()

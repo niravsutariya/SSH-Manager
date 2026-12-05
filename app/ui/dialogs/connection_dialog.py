@@ -10,6 +10,8 @@ from app.models.connection import SSHConnection
 from app.services.agent_service import get_identity_status
 from app.ui.ssh_options_editor import SSHOptionsEditor
 from app.ui.hover_row import HoverRow
+from app.ui.forwarding_editor import ForwardingEditor
+from app.services.forwarding_service import FORWARDING_KEYS
 
 
 from app.ui.icon_library import ICONS, connection_icon
@@ -146,7 +148,11 @@ class ConnectionDialog(QDialog):
         identities.addLayout(header)
         identities.addWidget(identity_container)
         layout.addLayout(identities)
-        self.options_editor = SSHOptionsEditor(self.extra_options)
+        forwarding = {key: values for key, values in self.extra_options.items() if key.lower() in FORWARDING_KEYS}
+        other_options = {key: values for key, values in self.extra_options.items() if key.lower() not in FORWARDING_KEYS}
+        self.forwarding_editor = ForwardingEditor(forwarding, self.get_connection)
+        layout.addWidget(self.forwarding_editor)
+        self.options_editor = SSHOptionsEditor(other_options)
         layout.addWidget(self.options_editor)
         layout.addStretch()
         if connection:
@@ -173,6 +179,7 @@ class ConnectionDialog(QDialog):
             field.textChanged.connect(self.update_dirty)
         self.port_input.valueChanged.connect(self.update_dirty)
         self.options_editor.changed.connect(self.update_dirty)
+        self.forwarding_editor.changed.connect(self.update_dirty)
         self.update_dirty()
 
     def is_dirty(self):
@@ -266,12 +273,15 @@ class ConnectionDialog(QDialog):
         self.identity_status.setToolTip(get_identity_status(self.identity_input.text()))
 
     def get_connection(self) -> SSHConnection:
+        options = self.options_editor.options()
+        for key, values in self.forwarding_editor.options().items():
+            options.setdefault(key, []).extend(values)
         return SSHConnection(
             alias=self.alias_input.text().strip(), hostname=self.hostname_input.text().strip(),
             username=self.username_input.text().strip(), port=self.port_input.value(),
             identity_file=next((field.text() for _, field in self.identity_rows if field.text()), ""),
             identity_files=[field.text() for _, field in self.identity_rows if field.text()], group=self.group,
-            extra_options=self.options_editor.options(), icon=self.icon_name,
+            extra_options=options, icon=self.icon_name,
         )
 
     def accept(self):
