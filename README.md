@@ -10,6 +10,7 @@
   <img src="https://img.shields.io/badge/Python-3.12%2B-blue" alt="Python 3.12 or newer">
   <img src="https://img.shields.io/badge/UI-PySide6-green" alt="PySide6 native UI">
   <a href="https://github.com/sponsors/niravsutariya"><img src="https://img.shields.io/badge/Sponsor-Nirav%20Sutariya-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor Nirav Sutariya on GitHub"></a>
+  <a href="https://buymeacoffee.com/niravsutariya"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&amp;logoColor=000000" alt="Buy Nirav Sutariya a coffee"></a>
 </p>
 
 SSH Manager organizes OpenSSH aliases with native Qt widgets on **macOS and Windows**. Browse connections, organize groups, inspect effective configuration, and launch your system SSH client in an external terminal.
@@ -165,18 +166,13 @@ Group edits use the same permissions, lock, hash checks, and Include/Match restr
 ## Support the project
 
 <a href="https://github.com/sponsors/niravsutariya"><img src="https://img.shields.io/badge/Sponsor-Nirav%20Sutariya-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor Nirav Sutariya on GitHub"></a>
+<a href="https://buymeacoffee.com/niravsutariya"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&amp;logoColor=000000" alt="Buy Nirav Sutariya a coffee"></a>
 
 SSH Manager is free and open source, built and maintained by **Nirav Sutariya**. If it makes your daily work easier, help keep it improving for everyone.
 
 **Contribute your time:** fix a bug, improve the interface, write documentation, or test a build on macOS or Windows. You don't need to be an SSH expert—clear bug reports and small improvements matter. Start with the [contribution guide](CONTRIBUTING.md) or [open issues](https://github.com/niravsutariya/SSH-Manager/issues).
 
 **Support maintenance:** sponsorship helps fund ongoing development, cross-platform testing, and release maintenance. [Sponsor on GitHub](https://github.com/sponsors/niravsutariya) or [buy Nirav a coffee](https://buymeacoffee.com/niravsutariya) to support the project. Contributions are welcome whether or not you can provide financial support.
-
-<a href="https://buymeacoffee.com/niravsutariya">
-  <img src="assets/sponsor/buy-me-a-coffee-qr.png" width="240" height="240" alt="Scan to support Nirav Sutariya on Buy Me a Coffee">
-</a>
-
-Scan the QR code or [open Buy Me a Coffee](https://buymeacoffee.com/niravsutariya).
 
 A GitHub star or sharing SSH Manager with someone who could use it also helps others discover the project. Thank you for helping maintain a useful tool for everyone.
 
