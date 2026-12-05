@@ -103,11 +103,10 @@ def test_terminal_buttons_follow_selection(app, tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(ui, 'launch_ssh_terminal', lambda *args, **kwargs: calls.append((args, kwargs)))
     window = MainWindow(config, tmp_path / 'groups.json')
-    assert not window.connect_button.isEnabled() and not window.test_button.isEnabled()
+    assert not window.connect_button.isEnabled()
     select_first_connection(window)
     window.connect_button.trigger()
-    window.test_button.trigger()
-    assert [kwargs['test_connection'] for _, kwargs in calls] == [False, True]
+    assert len(calls) == 1
     assert all(args[0].alias == 'production' and args[1] == config for args, _ in calls)
     errors = []
     monkeypatch.setattr(QMessageBox, 'critical', lambda *args: errors.append(args))
@@ -119,9 +118,9 @@ def test_terminal_buttons_follow_selection(app, tmp_path, monkeypatch):
     window.connect_button.trigger()
     assert errors
     window.search_input.setText('missing')
-    assert not window.connect_button.isEnabled() and not window.test_button.isEnabled()
+    assert not window.connect_button.isEnabled()
     window.connect_ssh()
-    assert len(calls) == 2
+    assert len(calls) == 1
     window.close()
 
 
@@ -135,7 +134,7 @@ def test_unsafe_config_keeps_validation_and_connection_available(app, tmp_path, 
     select_first_connection(window)
     assert not window.new_button.isEnabled()
     assert not window.edit_button.isEnabled() and not window.delete_button.isEnabled()
-    assert window.connect_button.isEnabled() and window.test_button.isEnabled()
+    assert window.connect_button.isEnabled()
     assert window.validate_button.isEnabled()
     calls = []
     monkeypatch.setattr(ui, 'launch_ssh_terminal', lambda *args, **kwargs: calls.append(args))
@@ -546,8 +545,8 @@ def test_host_context_menu_targets_clicked_host(app, tmp_path, monkeypatch):
     target = window.connection_list.item(1)
     window.show_connection_menu(window.connection_list.visualItemRect(target).center())
     assert window.current_connection().alias == 'second'
-    assert menus == [['Connect', 'Test Connection', 'Validate Config', 'SSH Agent Status',
-                      'Duplicate', 'Rename', 'Delete']]
+    assert menus == [['Connect', 'Copy Command', 'Validate Config', 'SSH Agent Status',
+                      'Duplicate', 'Disable', 'Delete', 'Share']]
     assert not any(button.text() in menus[0] for button in window.findChildren(QPushButton))
     window.editor.hostname_input.setText('draft.example.com')
     monkeypatch.setattr(QMessageBox, 'question', lambda *args: QMessageBox.StandardButton.Cancel)
@@ -861,7 +860,7 @@ def test_forwarding_modal_add_copy_edit_cancel_and_save(app, tmp_path, monkeypat
     assert form.diagram.pixmap().hasAlphaChannel()
     form.copy.click()
     assert '-L 8000:localhost:80' in app.clipboard().text()
-    assert app.clipboard().text().endswith('example.com')
+    assert app.clipboard().text() == 'ssh -nNT -L 8000:localhost:80 prod'
     form.listen.setText('9000')
     overlay.cancel.click()
     assert not window.editor.is_dirty()
@@ -903,3 +902,163 @@ def test_advanced_forwarding_keeps_raw_value(app):
     editor.remove_row(editor.rows[0])
     assert 'localforward' not in dialog.get_connection().extra_options
     dialog.close()
+
+
+def test_preferences_navigation_and_persistence(app, tmp_path, monkeypatch):
+    from app.services.settings_service import load_settings
+    config = tmp_path / 'config'
+    config.write_text('Host prod\n HostName example.com\n')
+    window = MainWindow(config, tmp_path / 'groups.json')
+    window.show_about()
+    dialog = window.preferences
+    assert dialog.windowTitle() == window.windowTitle() == 'SSH Manager'
+    assert dialog.sidebar.currentRow() == 3 and dialog.pages.currentIndex() == 2
+    assert dialog.controls['show_menu_bar'].isChecked()
+    assert not dialog.controls['start_at_login'].isChecked()
+    assert dialog.controls['check_host_availability'].isChecked()
+    dialog.sidebar.setCurrentRow(0)
+    assert dialog.pages.currentIndex() == 0
+    dialog.controls['show_menu_bar'].click()
+    assert not window.tray.isVisible()
+    dialog.sidebar.setCurrentRow(1)
+    assert dialog.pages.currentIndex() == 1
+    dialog.controls['ssh_command'].setCurrentText('ssh://alias')
+    assert load_settings(window.settings_path)['ssh_command'] == 'ssh://alias'
+    calls = []
+    monkeypatch.setattr('app.ui.main_window.set_start_at_login', calls.append)
+    dialog.controls['start_at_login'].click()
+    assert calls == [True]
+    dialog.close()
+    window.close()
+
+
+def test_shared_dropdown_keyboard_and_editable_search(app):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from app.ui.combo_box import ComboBox
+    combo = ComboBox()
+    combo.addItems(['First', 'Second', 'Third'])
+    combo.show()
+    combo.showPopup()
+    app.processEvents()
+    QTest.keyClick(combo.view(), Qt.Key.Key_Down)
+    QTest.keyClick(combo.view(), Qt.Key.Key_Return)
+    assert combo.currentText() == 'Second'
+    assert not combo.view().isVisible()
+    combo.setEditable(True)
+    combo.lineEdit().selectAll()
+    QTest.keyClicks(combo.lineEdit(), 'Custom')
+    assert combo.currentText() == 'Custom'
+    combo.close()
+
+
+def test_command_preference_used_by_connect_and_copy(app, tmp_path, monkeypatch):
+    import app.ui.main_window as ui
+    config = tmp_path / 'config'
+    config.write_text('Host prod\n HostName example.com\n')
+    window = MainWindow(config, tmp_path / 'groups.json')
+    select_first_connection(window)
+    calls = []
+    monkeypatch.setattr(ui, 'launch_ssh_terminal', lambda *args, **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(ui, 'format_ssh_command', lambda host, path, mode: mode)
+    for mode in ('ssh alias', 'ssh user@hostname -p port', 'ssh://alias', 'ssh://user@hostname:port'):
+        window.settings['ssh_command'] = mode
+        window.connect_button.trigger()
+        window.copy_command_button.trigger()
+        assert calls[-1]['command_format'] == mode
+        assert app.clipboard().text() == mode
+    window.close()
+
+
+def test_host_disable_enable_round_trip(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_service, 'get_app_config_directory', lambda: tmp_path / 'app')
+    import app.ui.main_window as ui
+    config = tmp_path / 'config'
+    config.write_text('Host prod\n HostName example.com\n')
+    original = config.read_bytes()
+    window = MainWindow(config, tmp_path / 'groups.json')
+    select_first_connection(window)
+    assert window.disable_button.text() == 'Disable'
+    window.disable_button.trigger()
+    assert window.current_connection().disabled
+    assert window.disable_button.text() == 'Enable'
+    assert not window.connect_button.isEnabled()
+    assert not window.copy_command_button.isEnabled()
+    assert window.editor is None
+    assert 'Disabled' in window.connection_list.currentItem().toolTip()
+    window.populate_tray_menu()
+    assert not window.tray_menu.actions()[0].isEnabled()
+    calls = []
+    monkeypatch.setattr(ui, 'launch_ssh_terminal', lambda *a, **kw: calls.append(a))
+    window.connect_ssh()
+    assert not calls
+    window.disable_button.trigger()
+    assert not window.current_connection().disabled
+    assert window.connect_button.isEnabled()
+    assert config.read_bytes() == original
+    window.close()
+
+
+def test_copy_host_config(app, tmp_path):
+    config = tmp_path / 'config'
+    config.write_text('Host prod\n HostName example.com\n IdentityFile ~/.ssh/key\nHost other\n HostName other.com\n')
+    window = MainWindow(config, tmp_path / 'groups.json')
+    window.select_connection('prod')
+    window.copy_host_config()
+    copied = app.clipboard().text()
+    assert copied.startswith('# Export from SSH Manager ')
+    assert ' IST\nHost prod\n' in copied
+    assert ' IdentityFile ~/.ssh/key\n' in copied
+    assert 'Host other' not in copied
+    window.close()
+
+
+@pytest.mark.parametrize('destination', ['email', 'messages'])
+def test_share_host_opens_composer_without_sending(app, tmp_path, monkeypatch, destination):
+    from PySide6.QtCore import QUrl, QUrlQuery
+    import app.ui.main_window as ui
+    config = tmp_path / 'config'
+    config.write_text('Host prod\n HostName example.com\n IdentityFile "~/key & one"\n')
+    window = MainWindow(config, tmp_path / 'groups.json')
+    window.select_connection('prod')
+    urls = []
+    monkeypatch.setattr(ui.QDesktopServices, 'openUrl', lambda url: urls.append(url) or True)
+    window.share_host_config(destination)
+    assert len(urls) == 1
+    if destination == 'email':
+        assert urls[0].scheme() == 'mailto'
+        query = QUrlQuery(urls[0])
+        assert query.queryItemValue('subject') == 'SSH Manager — prod'
+        body = query.queryItemValue('body', QUrl.ComponentFormattingOption.FullyDecoded)
+        assert body.startswith('# Export from SSH Manager ')
+        assert 'Host prod\n' in body and '~/key & one' in body
+    else:
+        assert urls[0].scheme() == 'sms'
+        assert 'Host prod\n' in app.clipboard().text()
+        assert 'paste' in window.statusBar().currentMessage()
+    window.close()
+
+
+def test_share_menu_uses_system_apps(app, tmp_path, monkeypatch):
+    import app.ui.main_window as ui
+    config = tmp_path / 'config'
+    config.write_text('Host prod\n HostName example.com\n')
+    window = MainWindow(config, tmp_path / 'groups.json')
+    window.select_connection('prod')
+    shared = []
+    class Service:
+        def performWithItems_(self, items):
+            shared.append(items)
+    service = Service()
+    monkeypatch.setattr(ui, 'sharing_services', lambda text: [('Mail', service), ('Notes', service)])
+    callbacks = []
+    monkeypatch.setattr(ui.QTimer, 'singleShot', lambda delay, callback: callbacks.append(callback))
+    menu = ui.QMenu(window)
+    window.populate_share_menu(menu)
+    assert [a.text() for a in menu.actions() if not a.isSeparator()] == ['Copy to Clipboard', 'Mail', 'Notes']
+    menu.actions()[-1].trigger()
+    assert shared == []
+    callbacks[0]()
+    assert shared[0][0].startswith('# Export from SSH Manager ')
+    assert 'Host prod\n' in shared[0][0]
+    window.close()

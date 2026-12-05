@@ -1,4 +1,5 @@
 """Compact SSH options with an in-window add/edit form."""
+from app.ui.combo_box import ComboBox
 from PySide6.QtCore import Signal, Qt, QEvent
 from PySide6.QtGui import QShortcut, QKeySequence, QAction
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QComboBox,
@@ -26,7 +27,7 @@ class OptionForm(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         row = QHBoxLayout()
         outer.addLayout(row)
-        key = QComboBox()
+        key = ComboBox()
         key.setAccessibleName('SSH option key')
         key.setFixedWidth(200)
         key.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -43,7 +44,7 @@ class OptionForm(QWidget):
         key.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
         key.completer().setFilterMode(Qt.MatchFlag.MatchContains)
         key.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        value = QComboBox()
+        value = ComboBox()
         value.setEditable(True)
         value.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         value.setAccessibleName('SSH option value')

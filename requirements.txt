@@ -5,3 +5,6 @@ pytest>=8.0,<10
 pyinstaller>=6.21,<7
 Pillow>=10,<13
 portalocker>=3.1,<4
+
+# Native macOS Share services (Mail, Messages, Notes and installed extensions).
+pyobjc-framework-Cocoa>=12.2.2,<13; sys_platform == "darwin"

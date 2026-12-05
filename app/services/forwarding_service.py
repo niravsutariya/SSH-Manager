@@ -5,7 +5,7 @@ import re
 import shlex
 
 from app.config.ssh_parser import tokenize
-from app.config.ssh_writer import validate_connection
+from app.config.ssh_writer import validate_alias
 
 FORWARDING_KEYS = {'localforward', 'remoteforward'}
 
@@ -61,21 +61,13 @@ def parse_forwarding(kind, value):
 
 
 def forwarding_command(connection, kind, value):
-    validate_connection(connection)
+    validate_alias(connection.alias)
+    if connection.disabled:
+        raise ValueError('Enable this host before copying its command.')
     bind, listen, host, destination = parse_forwarding(kind, value)
     spec = forwarding_value(kind, bind, listen, host, destination).replace(' ', ':', 1)
-    args = ['ssh', '-L' if kind == 'localforward' else '-R', spec]
-    if connection.port != 22:
-        args += ['-p', str(connection.port)]
-    if connection.username:
-        args += ['-l', connection.username]
-    for identity in connection.identities():
-        args += ['-i', identity]
-    for key, values in connection.extra_options.items():
-        if key.lower() not in FORWARDING_KEYS:
-            for option in values:
-                args += ['-o', f'{key} {option}']
-    args.append(connection.hostname)
+    # Authentication and endpoint options belong to the alias's saved SSH config.
+    args = ['ssh', '-nNT', '-L' if kind == 'localforward' else '-R', spec, connection.alias]
     if platform.system() == 'Windows':
         return '& ' + ' '.join("'" + arg.replace("'", "''") + "'" for arg in args)
     return shlex.join(args)

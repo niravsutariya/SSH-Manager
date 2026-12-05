@@ -8,6 +8,11 @@ DEFAULT_SETTINGS = {
     "app_name": APP_NAME,
     "theme": "system",
     "terminal": "external",
+    "show_menu_bar": True,
+    "menu_bar_action": "Connection Menu",
+    "start_at_login": False,
+    "ssh_command": "ssh alias",
+    "check_host_availability": True,
     "ssh_config_path": str(get_ssh_config_path()),
 }
 
@@ -28,7 +33,7 @@ def load_settings(settings_file: Path) -> dict:
     if not isinstance(settings, dict):
         raise ValueError(f"Settings must be a JSON object: {settings_file}")
     for key in DEFAULT_SETTINGS:
-        if key in settings and not isinstance(settings[key], str):
-            raise ValueError(f"Setting '{key}' must be a string: {settings_file}")
+        if key in settings and type(settings[key]) is not type(DEFAULT_SETTINGS[key]):
+            raise ValueError(f"Setting '{key}' has an invalid type: {settings_file}")
 
     return DEFAULT_SETTINGS | settings

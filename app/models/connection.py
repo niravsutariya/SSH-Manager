@@ -14,6 +14,7 @@ class SSHConnection:
     icon: str = ""
 
     identity_files: list[str] = field(default_factory=list)
+    disabled: bool = False
 
     def identities(self) -> list[str]:
         return self.identity_files or ([self.identity_file] if self.identity_file else [])

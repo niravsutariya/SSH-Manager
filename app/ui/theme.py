@@ -13,6 +13,12 @@ def glass_stylesheet(dark: bool) -> str:
         start, end, panel = '#dbeaf5', '#e8e2f4', 'rgba(255, 255, 255, 155)'
         field, hover, selection = 'rgba(255, 255, 255, 145)', 'rgba(255, 255, 255, 215)', '#d0e2fc'
         warning, warning_text = 'rgba(255, 240, 209, 200)', '#795418'
+    popup_top = 'rgba(24, 43, 64, 242)' if dark else 'rgba(219, 234, 245, 242)'
+    popup_bottom = 'rgba(37, 36, 62, 238)' if dark else 'rgba(232, 226, 244, 238)'
+    popup_edge = border
+    popup_text = text
+    popup_muted = muted
+    popup_surface = f'qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {popup_top}, stop:1 {popup_bottom})'
     return f'''
         QWidget {{ color: {text}; font-size: 13px; }}
         QWidget#glassRoot, QDialog {{
@@ -32,8 +38,7 @@ def glass_stylesheet(dark: bool) -> str:
         QLabel[role="muted"] {{ color: {muted}; font-size: 12px; }}
         QLabel[role="groupHeading"] {{ color: {muted}; font-size: 11px; font-weight: 600; padding: 0; }}
         QLabel[role="section"] {{ color: {muted}; font-size: 11px; font-weight: 600; padding: 4px 0; }}
-        QDialog#connectionEditor QLineEdit, QDialog#connectionEditor QSpinBox,
-        QDialog#connectionEditor QComboBox {{ padding: 5px 8px; border-radius: 7px; }}
+        QDialog#connectionEditor QLineEdit, QDialog#connectionEditor QSpinBox {{ padding: 5px 8px; border-radius: 7px; }}
         QDialog#connectionEditor QPushButton {{ padding: 6px 12px; border-radius: 7px; }}
         QDialog#connectionEditor QLineEdit[role="connectionField"],
         QDialog#connectionEditor QSpinBox[role="connectionField"] {{ padding: 2px 6px; }}
@@ -45,7 +50,7 @@ def glass_stylesheet(dark: bool) -> str:
         QPushButton[role="forwardMode"]:checked {{ background: #3468b8; color: white; }}
         QWidget#optionOverlay {{ background: rgba(0, 0, 0, 125); }}
         QFrame#optionModal {{ background: {start}; border: 1px solid {border}; border-radius: 14px; }}
-        QFrame#optionModal QLineEdit, QFrame#optionModal QComboBox {{ padding: 5px 8px; border-radius: 7px; }}
+        QFrame#optionModal QLineEdit {{ padding: 5px 8px; border-radius: 7px; }}
         QFrame#optionModal QPushButton {{ padding: 6px 12px; border-radius: 7px; }}
         QLabel#editorTitle {{ font-size: 19px; font-weight: 600; padding-bottom: 4px; }}
         QLabel#appTitle {{ font-size: 24px; font-weight: 700; }}
@@ -57,6 +62,13 @@ def glass_stylesheet(dark: bool) -> str:
         QListWidget::item:selected {{ background: {selection}; color: {text}; border: 1px solid {border}; }}
         QListWidget#compactConnections {{ padding: 0; }}
         QListWidget#compactConnections::item {{ padding: 4px 6px; margin: 1px 0; border-radius: 6px; }}
+        QListWidget#preferencesSidebar {{ background: {panel}; border: 1px solid {border}; border-radius: 12px; padding: 5px; }}
+        QListWidget#preferencesSidebar::item {{ padding: 5px 7px; margin: 1px 0; border-radius: 6px; }}
+        QFrame#preferencesSeparator {{ border: none; border-top: 1px solid {border}; margin: 5px 7px; }}
+        QLabel#preferencesTitle {{ font-size: 18px; font-weight: 600; }}
+        QDialog#preferencesDialog QPushButton {{ padding: 5px 10px; border-radius: 7px; }}
+        QDialog#preferencesDialog QPushButton[role="preferenceToggle"] {{ padding: 0; border-radius: 12px; }}
+        QDialog#preferencesDialog QPushButton[role="preferenceToggle"]:checked {{ background: #3468b8; color: white; border-color: #5686ce; }}
         QToolButton {{ background: transparent; color: {muted}; border: none; padding: 3px 6px; }}
         QToolButton:hover {{ background: {hover}; border-radius: 6px; }}
         QToolButton#groupToggle {{ padding: 4px; border-radius: 4px; }}
@@ -66,10 +78,29 @@ def glass_stylesheet(dark: bool) -> str:
         QToolTip {{ background: {start}; color: {text}; border: 1px solid {muted};
                     border-radius: 4px; padding: 2px 5px; font-size: 11px; }}
         QListWidget::item:focus {{ border: 1px solid #648ed7; }}
-        QLineEdit, QSpinBox, QComboBox {{ background: {field}; border: 1px solid {border}; border-radius: 9px; padding: 8px; selection-background-color: #4276c6; }}
-        QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid #648ed7; }}
-        QComboBox QAbstractItemView {{ background: {start}; color: {text}; selection-background-color: {selection}; }}
+        QLineEdit, QSpinBox {{ background: {field}; border: 1px solid {border}; border-radius: 9px; padding: 8px; selection-background-color: #4276c6; }}
+        QLineEdit:focus, QSpinBox:focus {{ border: 1px solid #648ed7; }}
+        QComboBox {{ background: {'#394354' if dark else '#f1f4f8'}; color: {text};
+            border: 1px solid transparent; border-radius: 7px; padding: 4px 26px 4px 9px;
+            min-height: 18px; selection-background-color: #3468b8; }}
+        QComboBox:hover {{ background: {'#465267' if dark else '#ffffff'}; }}
+        QComboBox:focus {{ border-color: #648ed7; }}
+        QComboBox:disabled {{ color: {muted}; background: {field}; }}
+        QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: top right;
+            width: 24px; border: none; background: transparent; }}
+        QComboBox::down-arrow {{ image: none; width: 0; height: 0; }}
+        QDialog#connectionEditor QComboBox QLineEdit, QFrame#optionModal QComboBox QLineEdit,
+        QComboBox QLineEdit {{ background: transparent; border: none; border-radius: 0; padding: 0; }}
+        QFrame#comboPopup {{ background: transparent; border: none; }}
+        QComboBox QAbstractItemView {{ background: {popup_surface}; color: {popup_text};
+            border: 1px solid {popup_edge}; border-radius: 11px; padding: 5px;
+            outline: none; selection-background-color: #3468b8; selection-color: white; }}
+        QComboBox QAbstractItemView::item {{ min-height: 18px; padding: 3px 22px;
+            border: none; border-radius: 5px; }}
+        QComboBox QAbstractItemView::item:hover,
+        QComboBox QAbstractItemView::item:selected {{ background: #3468b8; color: white; }}
         QPushButton {{ background: {field}; border: 1px solid {border}; border-radius: 9px; padding: 9px 12px; font-weight: 500; }}
+        QPushButton#connectionCard[hostDisabled="true"] {{ color: {muted}; background: transparent; }}
         QPushButton#connectionCard {{ text-align: center; font-weight: 600; border-radius: 12px; }}
         QPushButton:hover {{ background: {hover}; border-color: #8ba9d7; }}
         QPushButton:pressed {{ background: {selection}; }}
@@ -81,9 +112,17 @@ def glass_stylesheet(dark: bool) -> str:
         QScrollArea {{ background: transparent; border: none; }}
         QScrollArea > QWidget > QWidget {{ background: transparent; }}
         QSplitter::handle {{ background: transparent; width: 14px; }}
-        QMenuBar, QMenu {{ background: {start}; color: {text}; }}
-        QMenuBar::item:selected, QMenu::item:selected {{ background: {selection}; }}
-        QMenu::item {{ padding: 7px 20px; }}
+        QMenuBar {{ background: {start}; color: {text}; }}
+        QMenuBar::item:selected {{ background: {selection}; }}
+        QMenu {{ background: {popup_surface}; color: {popup_text};
+            border: 1px solid {popup_edge}; border-radius: 11px; padding: 5px;
+            font-size: 13px; min-width: 190px; }}
+        QMenu::item {{ background: transparent; border: none; border-radius: 5px;
+            padding: 4px 22px 4px 12px; margin: 0 1px; }}
+        QMenu::item:selected {{ background: #3468b8; color: white; }}
+        QMenu::item:disabled {{ color: {popup_muted}; }}
+        QMenu::separator {{ height: 1px; background: {popup_edge}; margin: 5px 9px; }}
+        QMenu::icon {{ padding-left: 5px; }}
         QStatusBar {{ background: {end}; color: {muted}; font-size: 11px; }}
         QScrollBar:vertical {{ background: transparent; width: 8px; margin: 4px 0; }}
         QScrollBar::handle:vertical {{ background: #889bb8; border-radius: 4px; min-height: 24px; }}

@@ -5,14 +5,14 @@ import re
 import shlex
 import shutil
 import subprocess
+import socket
+from urllib.parse import quote
 from pathlib import Path
 
 from app.models.connection import SSHConnection
 from app.config.ssh_writer import validate_alias
+from app.config.ssh_paths import get_ssh_config_path
 from app.services.startup_service import find_openssh_executable
-
-TEST_COMMAND = "printf 'SSH Manager connection test succeeded\\n'"
-
 
 def get_effective_ssh_config(alias: str, config_path: Path) -> dict[str, list[str]]:
     """Evaluate a trusted config. Match exec may run local commands; no SSH session opens."""
@@ -39,7 +39,9 @@ def get_effective_ssh_config(alias: str, config_path: Path) -> dict[str, list[st
 
 
 def build_ssh_arguments(connection: SSHConnection, config_path: Path,
-                        remote_command: str | None = None) -> list[str]:
+                        command_format: str = "ssh alias") -> list[str]:
+    if connection.disabled:
+        raise ValueError('Enable this host before connecting.')
     executable = find_openssh_executable()
     if not executable:
         raise RuntimeError('OpenSSH was not found. Install or enable the OpenSSH client.')
@@ -54,42 +56,52 @@ def build_ssh_arguments(connection: SSHConnection, config_path: Path,
     config_path = config_path.expanduser().absolute()
     if not config_path.is_file():
         raise FileNotFoundError(f'SSH config not found: {config_path}. Refresh before connecting.')
-    arguments = [executable, '-o', 'ConnectTimeout=10',
-                 '-o', 'ServerAliveInterval=30', '-o', 'ServerAliveCountMax=3',
-                 '-F', str(config_path)]
-    # Let OpenSSH resolve user and port from Host, Include, Match and defaults.
-    # The reader's fallback port=22 is not necessarily the effective port.
-    if connection.identities():
-        # OpenSSH expands ~ and config tokens itself; no shell expansion is needed.
-        for identity in connection.identities():
-            arguments.extend(['-i', identity])
-        arguments.extend(['-o', 'IdentitiesOnly=yes'])
-    arguments.append(connection.alias)
-    if remote_command is not None:
-        if '\x00' in remote_command:
-            raise ValueError('Remote command cannot contain NUL.')
-        arguments.append(remote_command)
+    # Let OpenSSH read identities, timeouts, and all other options from config,
+    # exactly as it does for a command typed in the user's terminal.
+    arguments = ['ssh']
+    if config_path != get_ssh_config_path().expanduser().absolute():
+        arguments.extend(['-F', str(config_path)])
+    formats = ('ssh alias', 'ssh user@hostname -p port', 'ssh://alias', 'ssh://user@hostname:port')
+    if command_format not in formats:
+        raise ValueError('Unknown SSH command format.')
+    destination = connection.alias
+    if command_format in (formats[1], formats[3]):
+        effective = get_effective_ssh_config(connection.alias, config_path)
+        hostname = effective['hostname'][0]
+        username = effective['user'][0]
+        port = effective['port'][0]
+        if (not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.:%-]*', hostname)
+                or not username or username.startswith('-')
+                or any(char.isspace() or ord(char) < 32 or ord(char) == 127 or char == '@'
+                       for char in username)
+                or not port.isdecimal() or not 1 <= int(port) <= 65535):
+            raise ValueError('Invalid resolved SSH endpoint.')
+        if command_format == formats[1]:
+            arguments.extend(['-p', port])
+            destination = f'{username}@{hostname}'
+        else:
+            uri_host = f'[{hostname}]' if ':' in hostname else hostname
+            destination = f'ssh://{quote(username, safe="")}@{uri_host}:{port}'
+    elif command_format == formats[2]:
+        destination = 'ssh://' + connection.alias
+    arguments.append(destination)
     return arguments
 
 
-def _mac_command(arguments: list[str], test_connection: bool) -> str:
-    command = shlex.join(arguments)
-    if test_connection:
-        command += (
-            '; result=$?; if [ "$result" -eq 0 ]; then '
-            "echo 'Connection test completed successfully.'; else "
-            'echo "Connection test failed (exit code $result)."; fi; echo; '
-            "printf 'Press Enter to return to the terminal...'; read -r answer"
-        )
-    # Terminal may use a non-POSIX login shell; run the script explicitly in sh.
-    return shlex.join(['/bin/sh', '-c', command])
+def format_ssh_command(connection: SSHConnection, config_path: Path,
+                       command_format: str = 'ssh alias') -> str:
+    """Copy the same arguments used to connect, quoted for the platform shell."""
+    arguments = build_ssh_arguments(connection, config_path, command_format=command_format)
+    if platform.system() == 'Windows':
+        return '& ' + ' '.join(_powershell_literal(argument) for argument in arguments)
+    return shlex.join(arguments)
 
 
 def _powershell_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def _windows_script(arguments: list[str], test_connection: bool) -> str:
+def _windows_script(arguments: list[str]) -> str:
     # Start-Process receives a Windows command line, not PowerShell expressions.
     # list2cmdline preserves embedded quotes, spaces, and trailing backslashes.
     command_line = subprocess.list2cmdline(arguments[1:])
@@ -97,16 +109,29 @@ def _windows_script(arguments: list[str], test_connection: bool) -> str:
               f'$process = Start-Process -FilePath {_powershell_literal(arguments[0])} '
               f'-ArgumentList {_powershell_literal(command_line)} -NoNewWindow -Wait -PassThru; '
               '$result = $process.ExitCode; ')
-    if test_connection:
-        script += ("if ($result -eq 0) { Write-Host 'Connection test completed successfully.' } "
-                   'else { Write-Host "Connection test failed (exit code $result)." }; ')
     return script
 
 
+def check_host_availability(alias: str, config_path: Path) -> bool:
+    """Return True for an open TCP port, False for a proxy, or raise on failure."""
+    effective = get_effective_ssh_config(alias, config_path)
+    if (effective.get('proxyjump', ['none'])[0] != 'none'
+            or effective.get('proxycommand', ['none'])[0] != 'none'):
+        return False
+    try:
+        with socket.create_connection((effective['hostname'][0], int(effective['port'][0])), timeout=3):
+            return True
+    except OSError as error:
+        raise RuntimeError(f'Host is unavailable on its SSH port: {error}') from error
+
+
 def launch_ssh_terminal(connection: SSHConnection, config_path: Path,
-                        test_connection: bool = False) -> None:
+                        command_format: str = 'ssh alias',
+                        check_availability: bool = False) -> None:
+    if check_availability:
+        check_host_availability(connection.alias, config_path)
     arguments = build_ssh_arguments(connection, config_path,
-                                    TEST_COMMAND if test_connection else None)
+                                    command_format)
     system = platform.system()
     if system == 'Darwin':
         osascript = shutil.which('osascript')
@@ -114,11 +139,18 @@ def launch_ssh_terminal(connection: SSHConnection, config_path: Path,
             raise RuntimeError('macOS AppleScript launcher was not found.')
         script = ('on run argv\n'
                   'tell application "Terminal"\n'
+                  'set connectionTab to do script ""\n'
                   'activate\n'
-                  'do script (item 1 of argv)\n'
+                  'delay 1\n'
+                  'repeat 100 times\n'
+                  'if not busy of connectionTab then exit repeat\n'
+                  'delay 0.1\n'
+                  'end repeat\n'
+                  'if busy of connectionTab then error "Terminal shell is still starting. Please try again."\n'
+                  'do script (item 1 of argv) in connectionTab\n'
                   'end tell\nend run')
         try:
-            subprocess.run([osascript, '-e', script, _mac_command(arguments, test_connection)],
+            subprocess.run([osascript, '-e', script, shlex.join(arguments)],
                            check=True, capture_output=True, text=True, timeout=20)
         except subprocess.CalledProcessError as error:
             raise RuntimeError(f'Unable to open Terminal: {error.stderr.strip()}') from error
@@ -128,7 +160,7 @@ def launch_ssh_terminal(connection: SSHConnection, config_path: Path,
         powershell = shutil.which('powershell.exe') or shutil.which('pwsh.exe')
         if not powershell:
             raise RuntimeError('PowerShell was not found. Install or enable PowerShell.')
-        script = _windows_script(arguments, test_connection)
+        script = _windows_script(arguments)
         encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
         command = [powershell, '-NoLogo', '-NoProfile', '-NoExit', '-EncodedCommand', encoded]
         terminal = shutil.which('wt.exe')

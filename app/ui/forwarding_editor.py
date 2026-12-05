@@ -110,7 +110,7 @@ class ForwardingForm(QWidget):
         else:
             self.command_text = command
             self.copy.setEnabled(True)
-            self.copy.setToolTip('Copy command to clipboard')
+            self.copy.setToolTip('Copy tunnel command using the alias. Save host settings before running it.')
         self.changed.emit()
 
 

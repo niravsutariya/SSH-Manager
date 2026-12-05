@@ -28,15 +28,22 @@ def test_forwarding_validation(bind, listen, host, destination):
         forwarding_value('localforward', bind, listen, host, destination)
 
 
-def test_forward_command_preserves_identity_and_quotes(monkeypatch):
+@pytest.mark.parametrize('kind,flag', [('localforward', '-L'), ('remoteforward', '-R')])
+def test_forward_command_uses_only_alias_and_forwarding(monkeypatch, kind, flag):
     monkeypatch.setattr('app.services.forwarding_service.platform.system', lambda: 'Darwin')
     connection = SSHConnection('prod', 'example.com', username='deploy', port=2222,
         identity_files=['/keys/my key.pem'], extra_options={'proxyjump': ['bastion'], 'localforward': ['9000 localhost:90']})
-    args = shlex.split(forwarding_command(connection, 'localforward', '[::1]:8080 localhost:80'))
-    assert args[:3] == ['ssh', '-L', '[::1]:8080:localhost:80']
-    assert args[args.index('-i') + 1] == '/keys/my key.pem'
-    assert args[args.index('-p') + 1] == '2222'
-    assert args[args.index('-l') + 1] == 'deploy'
-    assert 'proxyjump bastion' in args
-    assert args[-1] == 'example.com'
-    assert '9000 localhost:90' not in args
+    args = shlex.split(forwarding_command(connection, kind, '[::1]:8080 localhost:80'))
+    assert args == ['ssh', '-nNT', flag, '[::1]:8080:localhost:80', 'prod']
+
+
+def test_forward_command_allows_inherited_hostname(monkeypatch):
+    monkeypatch.setattr('app.services.forwarding_service.platform.system', lambda: 'Darwin')
+    assert forwarding_command(SSHConnection('alias-name'), 'localforward', '3308 localhost:3306') == (
+        'ssh -nNT -L 3308:localhost:3306 alias-name')
+
+
+def test_forward_command_windows_quoting(monkeypatch):
+    monkeypatch.setattr('app.services.forwarding_service.platform.system', lambda: 'Windows')
+    assert forwarding_command(SSHConnection('prod'), 'remoteforward', '9000 localhost:80') == (
+        "& 'ssh' '-nNT' '-R' '9000:localhost:80' 'prod'")

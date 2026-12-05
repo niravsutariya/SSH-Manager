@@ -5,7 +5,7 @@ import stat
 import tempfile
 from pathlib import Path
 
-from app.config.ssh_parser import parse_config, tokenize
+from app.config.ssh_parser import parse_config, tokenize, DISABLED_PREFIX
 from app.config.group_comments import parse_groups, set_assignment, ASSIGNMENT, DEFINITION, MIGRATED, HOST_ORDER
 from app.config.ssh_reader import MANAGED_OPTIONS
 from app.models.connection import SSHConnection
@@ -54,6 +54,8 @@ def validate_alias(alias: str) -> None:
 
 def validate_connection(connection: SSHConnection) -> None:
     validate_alias(connection.alias)
+    if type(connection.disabled) is not bool:
+        raise ValueError("Disabled must be a boolean.")
     if not isinstance(connection.icon, str) or (connection.icon and not re.fullmatch(r"[A-Za-z0-9_-]+", connection.icon)):
         raise ValueError("Invalid icon identifier.")
     if not isinstance(connection.identity_files, list) or not all(isinstance(value, str) and value for value in connection.identity_files):
@@ -117,6 +119,8 @@ def _target(blocks, alias: str):
         raise ValueError(f"Duplicate SSH alias: {alias}")
     if matches:
         block = matches[0]
+        if block.disabled:
+            raise ValueError("Enable this host before editing it.")
         if "include" in block.options:
             raise ValueError("Cannot edit a Host block containing Include.")
         if any(len(block.options.get(key, [])) > 1 for key in MANAGED_OPTIONS - {"identityfile"}):
@@ -220,6 +224,13 @@ def _save_connection_unlocked(connection: SSHConnection, config_path: Path, expe
         lines[index:index] = [f"Host {connection.alias}{newline}", *managed, newline]
     content = set_assignment("".join(lines), connection.alias, connection.group)
     content = set_icon(content, connection.alias, connection.icon)
+    if connection.disabled:
+        lines = content.splitlines(keepends=True)
+        block = next(b for b in parse_config(content) if b.patterns == [connection.alias])
+        for index in range(block.start, block.end):
+            if tokenize(lines[index]):
+                lines[index] = DISABLED_PREFIX + lines[index]
+        content = ''.join(lines)
     return _replace(config_path, original, content)
 
 
@@ -343,3 +354,29 @@ def changed_extra_options(block, connection):
         updated.setdefault(key.lower(), []).extend(values)
     return {key: updated.get(key, []) for key in dict.fromkeys([*previous, *updated])
             if previous.get(key, []) != updated.get(key, [])}
+
+
+def set_connection_disabled(alias: str, disabled: bool, config_path: Path, expected_hash=_UNSET):
+    """Comment/uncomment directives without changing original text or metadata."""
+    validate_alias(alias)
+    with lock_ssh_config(config_path):
+        original, lines, blocks = _load(config_path, expected_hash)
+        matches = [block for block in blocks if any(p.casefold() == alias.casefold() for p in block.patterns)]
+        if len(matches) != 1 or not matches[0].is_simple_alias:
+            raise ValueError('Disabling requires a unique simple SSH alias.')
+        block = matches[0]
+        if block.disabled == disabled:
+            return
+        for index in range(block.start, block.end):
+            line = lines[index]
+            if disabled:
+                if line.startswith(DISABLED_PREFIX):
+                    raise ValueError('Host contains inconsistent disabled directives.')
+                if tokenize(line):
+                    lines[index] = DISABLED_PREFIX + line
+            elif line.startswith(DISABLED_PREFIX):
+                lines[index] = line[len(DISABLED_PREFIX):]
+        content = ''.join(lines)
+        ensure_config_is_safe_to_modify(content)
+        parse_groups(content)
+        return _replace(config_path, original, content)

@@ -81,3 +81,18 @@ def test_export_import_preserves_quoted_extra_options(tmp_path, monkeypatch):
     import_into_config(export, target, tmp_path / 'groups.json')
     assert 'ProxyCommand' not in target.read_text()  # Keys are normalized to lowercase.
     assert 'proxycommand ssh -W %h:%p "gateway name" # keep' in target.read_text()
+
+
+def test_share_host_config_preserves_directives_and_ist_timestamp(tmp_path):
+    import re
+    from app.services.export_service import export_host_config
+    path = tmp_path / 'config'
+    path.write_text('Host prod # production\n HostName example.com\n IdentityFile "~/my key"\n'
+                    ' LocalForward 3308 localhost:3306\n #SSHMOrder 2\n'
+                    'Host other\n HostName other.com\n')
+    result = export_host_config('prod', path)
+    assert re.match(r'# Export from SSH Manager \d{2} \w{3} \d{4} \d{2}:\d{2} (AM|PM) IST\n', result)
+    assert result.split('\n', 1)[1] == ('Host prod # production\n HostName example.com\n'
+        ' IdentityFile "~/my key"\n LocalForward 3308 localhost:3306\n')
+    path.write_text('#SSHMDisabled Host prod\n#SSHMDisabled  HostName example.com\n')
+    assert '#SSHMDisabled Host prod\n' in export_host_config('prod', path)

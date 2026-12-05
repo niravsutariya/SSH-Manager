@@ -73,7 +73,7 @@ On Windows, compile `installer/windows-installer.iss` with Inno Setup 6 after th
 3. Run tests, check package contents and third-party notices, and merge to `main`.
 4. Create and push an annotated `v<VERSION>` tag at the reviewed commit.
 5. Tag CI checks the version, builds both platforms, and publishes the packages, dependency license/source material, and SHA-256 checksums only after both jobs pass.
-6. The initial release is marked as a prerelease. Signing/notarization and clean-machine authentication checks remain separate manual work.
+6. Releases are published as regular public releases; earlier previews remain marked as prereleases. Signing/notarization and clean-machine authentication checks remain separate manual work.
 
 Do not move a published tag or replace released binaries silently. Fix problems in a new version and document the change. Never put signing certificates or credentials in the repository.
 

@@ -1,23 +1,31 @@
+from app.ui.glass_menu import GlassMenu as QMenu
 from pathlib import Path
+from urllib.parse import urlencode, quote
 from copy import deepcopy
-from PySide6.QtCore import Qt, QSize, QUrl
-from PySide6.QtGui import QAction, QKeySequence, QDesktopServices, QPixmap
+from PySide6.QtCore import Qt, QSize, QUrl, QTimer
+from PySide6.QtGui import QAction, QKeySequence, QDesktopServices, QPixmap, QIcon, QCursor, QColor
 from app import APP_NAME, APP_VERSION, APP_DESCRIPTION, APP_AUTHOR
 from app.services.logging_service import log_failure
-from app.utils.resources import sponsor_qr_path
+from app.utils.resources import sponsor_qr_path, icon_path
+from app.config.ssh_paths import get_settings_file_path
+from app.services.settings_service import load_settings, save_settings
+from app.services.login_service import set_start_at_login
+from app.services.availability_service import AvailabilityMonitor
+from app.services.sharing_service import sharing_services
+from app.ui.dialogs.preferences_dialog import PreferencesDialog
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+    QSystemTrayIcon, QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSplitter,
-    QVBoxLayout, QWidget, QFileDialog, QGridLayout, QScrollArea, QApplication, QStackedWidget, QMenu, QStyle, QToolButton,
+    QVBoxLayout, QWidget, QFileDialog, QGridLayout, QScrollArea, QApplication, QStackedWidget, QStyle, QToolButton,
 )
 from app.config.ssh_reader import read_connections, read_connections_snapshot
-from app.config.ssh_writer import ConfigChangedError
+from app.config.ssh_writer import ConfigChangedError, set_connection_disabled
 from app.services.key_validation_service import validate_private_key_path
 from app.config.ssh_writer import delete_connection, save_connection, get_config_edit_error, duplicate_connection
 from app.services import group_service
 from app.services.legacy_group_service import get_groups_file, load_group_data as load_legacy_groups
 from app.services.file_version_service import get_file_hash
-from app.services.ssh_service import launch_ssh_terminal, get_effective_ssh_config
+from app.services.ssh_service import launch_ssh_terminal, get_effective_ssh_config, format_ssh_command
 from app.ui.dialogs.connection_dialog import ConnectionDialog
 from app.ui.icon_library import connection_icon
 from app.ui.theme import apply_glass_theme
@@ -25,7 +33,7 @@ from app.ui.group_details import GroupDetails
 from app.ui.connection_sidebar import ConnectionSidebar
 from app.services.agent_service import get_agent_status, get_identity_status
 from app.services.history_service import record_connection_launch, get_last_launched
-from app.services.export_service import export_connections
+from app.services.export_service import export_connections, export_host_config
 from app.services.connection_management import import_into_config, rename_managed_connection
 
 
@@ -45,7 +53,17 @@ class MainWindow(QMainWindow):
         self.groups = []
         self.collapsed_groups = set()
         self.selected_group = 'All Connections'
-        self.setWindowTitle(f'{APP_NAME} {APP_VERSION}')
+        self.setWindowTitle(APP_NAME)
+        self.settings_path = (config_path.with_name(config_path.name + '.settings.json')
+                              if groups_path is not None else get_settings_file_path())
+        self.settings = load_settings(self.settings_path)
+        self.preferences = None
+        self.tray = QSystemTrayIcon(QIcon(str(icon_path())), self)
+        self.tray.setToolTip(APP_NAME)
+        self.tray_menu = QMenu(self)
+        self.tray_menu.aboutToShow.connect(self.populate_tray_menu)
+        self.tray.activated.connect(self.activate_tray)
+        self.apply_tray_settings()
         self.resize(1180, 740)
         self.setMinimumSize(900, 580)
         root = QWidget()
@@ -171,13 +189,15 @@ class MainWindow(QMainWindow):
         self.connect_button = QAction('Connect')
         self.connect_button.setProperty('role', 'primary')
         self.connect_button.triggered.connect(self.connect_ssh)
-        self.test_button = QAction('Test Connection')
-        self.test_button.triggered.connect(self.test_ssh)
+        self.copy_command_button = QAction('Copy Command')
+        self.copy_command_button.triggered.connect(self.copy_ssh_command)
         self.validate_button = QAction('Validate Config')
         self.validate_button.triggered.connect(self.validate_ssh_config)
         self.validate_button.setToolTip('Evaluates the config without opening an SSH session. Match exec may run local commands.')
         self.duplicate_button = QAction('Duplicate')
         self.duplicate_button.triggered.connect(self.duplicate_connection)
+        self.disable_button = QAction('Disable')
+        self.disable_button.triggered.connect(self.toggle_connection_disabled)
         self.rename_button = QAction('Rename')
         self.rename_button.triggered.connect(self.rename_connection)
         self.agent_button = QAction('SSH Agent Status')
@@ -207,6 +227,9 @@ class MainWindow(QMainWindow):
         hints = QApplication.instance().styleHints()
         apply_glass_theme(self, hints.colorScheme())
         hints.colorSchemeChanged.connect(self.update_appearance)
+        self.availability_monitor = AvailabilityMonitor(self)
+        self.availability_monitor.changed.connect(self.connection_list.set_availability)
+        self.availability_monitor.changed.connect(self.group_details.set_availability)
         self.refresh_data()
 
     def show_connection_menu(self, position):
@@ -223,10 +246,15 @@ class MainWindow(QMainWindow):
         if selected is None or selected.alias != alias:
             return
         menu = QMenu(self)
-        menu.addActions([self.connect_button, self.test_button, self.validate_button,
+        menu.addActions([self.connect_button, self.copy_command_button, self.validate_button,
                          self.agent_button])
         menu.addSeparator()
-        menu.addActions([self.duplicate_button, self.rename_button, self.delete_button])
+        menu.addActions([self.duplicate_button, self.disable_button, self.delete_button])
+        menu.addSeparator()
+        share_menu = QMenu('Share', menu)
+        share_menu.aboutToShow.connect(lambda: self.populate_share_menu(share_menu))
+        share_menu.setEnabled(self.editor is None or not self.editor.is_dirty())
+        menu.addMenu(share_menu)
         menu.exec(self.connection_list.viewport().mapToGlobal(position))
         menu.deleteLater()
 
@@ -238,7 +266,8 @@ class MainWindow(QMainWindow):
         self.find_action.setShortcut(QKeySequence.StandardKey.Find)
         self.find_action.triggered.connect(self.focus_search)
         self.addAction(self.find_action)
-        file_menu = self.menuBar().addMenu('&File')
+        file_menu = QMenu('&File', self)
+        self.menuBar().addMenu(file_menu)
         self.save_action = file_menu.addAction('Save Connection', self.save_current_editor)
         self.save_action.setShortcut(QKeySequence.StandardKey.Save)
         self.save_action.setEnabled(False)
@@ -260,7 +289,8 @@ class MainWindow(QMainWindow):
         quit_action.setShortcut(QKeySequence.StandardKey.Quit)
         quit_action.triggered.connect(self.close)
         file_menu.addAction(quit_action)
-        help_menu = self.menuBar().addMenu('&Help')
+        help_menu = QMenu('&Help', self)
+        self.menuBar().addMenu(help_menu)
         about_action = QAction(f'About {APP_NAME}', self)
         about_action.setMenuRole(QAction.MenuRole.AboutRole)
         about_action.triggered.connect(self.show_about)
@@ -303,12 +333,82 @@ class MainWindow(QMainWindow):
             self.search_input.selectAll()
 
     def show_about(self):
-        QMessageBox.about(self, f'About {APP_NAME}',
-                          f'{APP_NAME} {APP_VERSION}\n\n{APP_DESCRIPTION}\n\nAuthor: {APP_AUTHOR}\n\nUses the system OpenSSH client.')
+        if self.preferences is None:
+            self.preferences = PreferencesDialog(self.settings, self)
+            self.preferences.setting_changed.connect(self.change_setting)
+        self.preferences.sidebar.setCurrentRow(3)
+        self.preferences.show()
+        self.preferences.raise_()
+        self.preferences.activateWindow()
+
+    def change_setting(self, key, value):
+        previous = self.settings[key]
+        try:
+            if key == 'start_at_login':
+                set_start_at_login(value)
+            updated = self.settings | {key: value}
+            save_settings(self.settings_path, updated)
+            self.settings = updated
+            self.apply_tray_settings()
+            if key == 'check_host_availability':
+                self.start_availability_checks()
+        except (OSError, ValueError, RuntimeError) as error:
+            if key == 'start_at_login':
+                try:
+                    set_start_at_login(previous)
+                except (OSError, RuntimeError):
+                    pass
+            control = self.preferences.controls[key]
+            control.blockSignals(True)
+            if isinstance(control, QPushButton):
+                control.setChecked(previous)
+                control.setText('On' if previous else 'Off')
+            else:
+                control.setCurrentText(previous)
+            control.blockSignals(False)
+            self.report_error('Unable to save preference', error)
+
+    def apply_tray_settings(self):
+        self.tray.setContextMenu(self.tray_menu if self.settings['menu_bar_action'] == 'Connection Menu' else None)
+        self.tray.setVisible(self.settings['show_menu_bar'])
+
+    def show_editor_window(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def activate_tray(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            if self.settings['menu_bar_action'] == 'Editor Window':
+                self.show_editor_window()
+            elif not self.tray_menu.isVisible():
+                self.tray_menu.popup(QCursor.pos())
+
+    def populate_tray_menu(self):
+        self.tray_menu.clear()
+        for connection in self.connections:
+            action = self.tray_menu.addAction(connection.alias)
+            action.setEnabled(not connection.disabled)
+            action.triggered.connect(lambda checked=False, host=connection: self.open_terminal(host))
+        if not self.connections:
+            self.tray_menu.addAction('No connections').setEnabled(False)
+        self.tray_menu.addSeparator()
+        self.tray_menu.addAction('Editor Window', self.show_editor_window)
+        self.tray_menu.addAction('About SSH Manager', self.show_about)
+        self.tray_menu.addAction('Quit', self.close)
 
     def current_connection(self):
         item = self.connection_list.currentItem()
         return item.data(Qt.ItemDataRole.UserRole) if item else None
+
+    def start_availability_checks(self):
+        self.connection_list.availability.clear()
+        for _, (alias, _) in self.group_details.cards:
+            self.group_details.set_availability(alias, None, '')
+        for row in range(self.connection_list.count()):
+            self.connection_list.decorate_availability(self.connection_list.item(row))
+        self.availability_monitor.configure(
+            self.connections, self.config_path, self.settings['check_host_availability'])
 
     def refresh_data(self):
         if self.editor is not None and not self.editor.is_dirty():
@@ -349,6 +449,7 @@ class MainWindow(QMainWindow):
         if self.selected_group not in ['All Connections', *self.groups]:
             self.selected_group = 'All Connections'
         self.filter_connections()
+        self.start_availability_checks()
         self.statusBar().showMessage(f'{len(connections)} connections · System appearance')
 
     def reload(self):
@@ -429,9 +530,13 @@ class MainWindow(QMainWindow):
                 self.connection_list.setItemWidget(heading, header)
             for connection in matches:
                 item = QListWidgetItem(connection_icon(connection.icon), connection.alias)
-                item.setToolTip(f'{connection.alias}\n{connection.username}@{connection.hostname}')
+                item.setToolTip(f'{connection.alias}\n{connection.username}@{connection.hostname}'
+                                + ('\nDisabled — enable from the host menu.' if connection.disabled else ''))
+                if connection.disabled:
+                    item.setForeground(QColor('#88929f'))
                 item.setData(Qt.ItemDataRole.UserRole, connection)
                 item.setData(Qt.ItemDataRole.UserRole + 1, group)
+                self.connection_list.decorate_availability(item)
                 self.connection_list.addItem(item)
                 item.setHidden(group in self.collapsed_groups)
                 visible += 1
@@ -526,17 +631,21 @@ class MainWindow(QMainWindow):
         self.delete_group_button.setEnabled(can_manage_group)
         self.rename_group_action.setEnabled(can_manage_group)
         connection = self.current_connection()
-        self.edit_button.setEnabled(connection is not None and self.edit_error is None)
-        self.delete_button.setEnabled(connection is not None and self.edit_error is None)
-        self.duplicate_button.setEnabled(connection is not None and self.edit_error is None)
-        self.rename_button.setEnabled(connection is not None and self.edit_error is None)
-        self.validate_button.setEnabled(connection is not None)
-        self.connect_button.setEnabled(connection is not None)
-        self.test_button.setEnabled(connection is not None)
+        active = connection is not None and not connection.disabled
+        self.disable_button.setText("Enable" if connection and connection.disabled else "Disable")
+        self.disable_button.setEnabled(connection is not None and self.edit_error is None)
+        self.edit_button.setEnabled(active and self.edit_error is None)
+        self.delete_button.setEnabled(active and self.edit_error is None)
+        self.duplicate_button.setEnabled(active and self.edit_error is None)
+        self.rename_button.setEnabled(active and self.edit_error is None)
+        self.validate_button.setEnabled(active)
+        self.connect_button.setEnabled(active)
+        self.copy_command_button.setEnabled(active)
         if self.editor is None:
             if item and connection is None and self.selected_group in self.groups:
                 self.group_details.set_group(self.selected_group,
-                    [c for c in self.connections if c.group == self.selected_group], can_manage_group)
+                    [c for c in self.connections if c.group == self.selected_group], can_manage_group,
+                    self.connection_list.availability)
                 self.detail_stack.setCurrentWidget(self.group_scroll)
             else:
                 self.detail_stack.setCurrentIndex(0)
@@ -555,22 +664,35 @@ class MainWindow(QMainWindow):
         except (OSError, ValueError, RuntimeError) as error:
             self.last_connected_label.setText(f'History unavailable: {error}')
         self.detail_label.setText(
+            ('Disabled — enable this host from its right-click menu.\n\n' if connection.disabled else '') +
             f'Host: {connection.hostname or "Inherited / alias"}'
             f'\nUser: {connection.username or "Default"}\nPort: {connection.port}'
             f'\nKey: {connection.identity_file or "Default"}'
             + (f'\nGroup: {connection.group}' if connection.group != 'Ungrouped' else '') +
             '\n\nValues shown are from this Host block; SSH defaults may also apply.')
-        if self.edit_error is None and self.editor is None:
+        if not connection.disabled and self.edit_error is None and self.editor is None:
             self.open_connection_dialog(connection)
         if self.editor is not None:
             self.editor_dirty_changed(self.editor.is_dirty())
 
+    def toggle_connection_disabled(self):
+        connection = self.current_connection()
+        if connection is None or not self.authorize_config_edit() or not self.leave_editor():
+            return
+        try:
+            set_connection_disabled(connection.alias, not connection.disabled,
+                                    self.config_path, expected_hash=self.config_hash)
+            self.reload()
+            self.select_connection(connection.alias)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to change host state', error)
+
     def connect_ssh(self):
-        self.open_terminal(False)
+        self.open_terminal()
 
     def validate_ssh_config(self):
         connection = self.current_connection()
-        if connection is None:
+        if connection is None or connection.disabled:
             return
         try:
             settings = get_effective_ssh_config(connection.alias, self.config_path)
@@ -585,18 +707,95 @@ class MainWindow(QMainWindow):
         except (OSError, ValueError, RuntimeError) as error:
             self.report_error('SSH Configuration Error', error)
 
-    def test_ssh(self):
-        self.open_terminal(True)
-
-    def open_terminal(self, test_connection: bool):
+    def populate_share_menu(self, menu):
+        menu.clear()
+        menu.addAction('Copy to Clipboard', self.copy_host_config)
         connection = self.current_connection()
         if connection is None:
             return
         try:
-            launch_ssh_terminal(connection, self.config_path, test_connection=test_connection)
+            text = export_host_config(connection.alias, self.config_path)
+            services = sharing_services(text)
+        except Exception as error:
+            log_failure('Unable to discover sharing apps', error)
+            services = []
+        menu.addSeparator()
+        if services:
+            for title, service in services:
+                menu.addAction(title, lambda checked=False, target=service, body=text:
+                               self.open_native_share(target, body))
+        else:
+            menu.addAction('Mail', lambda: self.share_host_config('email'))
+            menu.addAction('Messages', lambda: self.share_host_config('messages'))
+
+    def open_native_share(self, service, text):
+        # Retain the service while its composer is open, and close the Qt menu first.
+        self.active_share_service = service
+        def open_composer():
+            try:
+                service.performWithItems_([text])
+            except Exception as error:
+                self.report_error('Unable to open sharing app', error)
+        QTimer.singleShot(0, open_composer)
+
+    def copy_host_config(self):
+        connection = self.current_connection()
+        if connection is None or (self.editor is not None and self.editor.is_dirty()):
+            return
+        try:
+            text = export_host_config(connection.alias, self.config_path)
+            QApplication.clipboard().setText(text)
+            self.statusBar().showMessage('Host config copied with export date and time in IST.')
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to copy host config', error)
+
+    def share_host_config(self, destination):
+        connection = self.current_connection()
+        if connection is None or (self.editor is not None and self.editor.is_dirty()):
+            return
+        try:
+            text = export_host_config(connection.alias, self.config_path)
+            if destination == 'email':
+                url = QUrl('mailto:?' + urlencode({
+                    'subject': f'SSH Manager — {connection.alias}', 'body': text,
+                }, quote_via=quote))
+                status = 'Email draft opened. Choose a recipient and review before sending.'
+            else:
+                # Messaging apps do not consistently support prefilled SMS bodies.
+                QApplication.clipboard().setText(text)
+                url = QUrl('sms:')
+                status = 'Host config copied. Choose a conversation in Messages and paste to share.'
+            if not QDesktopServices.openUrl(url):
+                QApplication.clipboard().setText(text)
+                QMessageBox.information(self, 'Host config copied',
+                    'No compatible app could be opened. The host config is on your clipboard; '
+                    'paste it into your preferred email or messaging app.')
+                return
+            self.statusBar().showMessage(status)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to share host config', error)
+
+    def copy_ssh_command(self):
+        connection = self.current_connection()
+        if connection is None or connection.disabled:
+            return
+        try:
+            command = format_ssh_command(connection, self.config_path, self.settings['ssh_command'])
+            QApplication.clipboard().setText(command)
+            self.statusBar().showMessage('SSH command copied.')
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to copy SSH command', error)
+
+    def open_terminal(self, connection=None):
+        connection = connection or self.current_connection()
+        if connection is None or connection.disabled:
+            return
+        try:
+            launch_ssh_terminal(connection, self.config_path,
+                                command_format=self.settings['ssh_command'])
             self.statusBar().showMessage('Terminal opened. Authentication and results appear there.')
         except (OSError, ValueError, RuntimeError) as error:
-            self.report_error('SSH Test Error' if test_connection else 'SSH Connection Error', error)
+            self.report_error('SSH Connection Error', error)
             return
         try:
             record_connection_launch(connection.alias, self.history_path)
@@ -679,6 +878,8 @@ class MainWindow(QMainWindow):
             self.open_connection_dialog(connection)
 
     def open_connection_dialog(self, existing=None, *, duplicate=False, source_alias=None):
+        if existing and existing.disabled:
+            return
         if self.edit_error:
             self.report_error('Read-only SSH config', self.edit_error)
             return
@@ -708,7 +909,7 @@ class MainWindow(QMainWindow):
         self.import_action.setEnabled(not dirty)
         self.migrate_action.setEnabled(not dirty)
         self.save_action.setEnabled(dirty)
-        for button in (self.delete_button, self.rename_button, self.duplicate_button):
+        for button in (self.delete_button, self.rename_button, self.duplicate_button, self.disable_button):
             button.setEnabled(not dirty and self.current_connection() is not None)
         self.rename_group_action.setEnabled(not dirty and self.selected_group in self.groups)
         self.delete_group_button.setEnabled(not dirty and self.selected_group in self.groups)
@@ -752,6 +953,7 @@ class MainWindow(QMainWindow):
             if answer != QMessageBox.StandardButton.Discard:
                 event.ignore()
                 return
+        self.availability_monitor.stop()
         event.accept()
 
     def save_editor(self):

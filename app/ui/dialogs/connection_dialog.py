@@ -1,9 +1,10 @@
+from app.ui.glass_menu import GlassMenu as QMenu
 from copy import deepcopy
 from pathlib import Path
 from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtWidgets import (
     QToolButton, QToolTip, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QLabel,
-    QWidgetAction, QStyle, QMenu, QLineEdit, QMessageBox, QSpinBox, QVBoxLayout, QPushButton, QFileDialog, QWidget, QHBoxLayout,
+    QWidgetAction, QStyle, QLineEdit, QMessageBox, QSpinBox, QVBoxLayout, QPushButton, QFileDialog, QWidget, QHBoxLayout,
 )
 from app.config.ssh_writer import validate_connection
 from app.models.connection import SSHConnection

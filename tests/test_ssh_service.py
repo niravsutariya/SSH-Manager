@@ -24,20 +24,12 @@ def executables(monkeypatch):
 
 def test_builds_basic_arguments(config, executables):
     arguments = ssh.build_ssh_arguments(SSHConnection('production', 'example.com', 'ubuntu', 2222), config)
-    assert arguments[0] == '/mock/ssh'
+    assert arguments[0] == 'ssh'
     assert '-p' not in arguments and '-l' not in arguments
     assert arguments[arguments.index('-F') + 1] == str(config)
     assert arguments[-1] == 'production'
     assert '-i' not in arguments and 'IdentitiesOnly=yes' not in arguments
     assert not any('StrictHostKeyChecking' in arg or 'BatchMode' in arg or 'UserKnownHostsFile' in arg for arg in arguments)
-
-
-def test_explicit_identity_and_remote_command(config, executables):
-    connection = SSHConnection('production', identity_file='~/.ssh/key with # spaces')
-    arguments = ssh.build_ssh_arguments(connection, config, ssh.TEST_COMMAND)
-    assert arguments[arguments.index('-i') + 1] == connection.identity_file
-    assert 'IdentitiesOnly=yes' in arguments
-    assert arguments[-2:] == ['production', ssh.TEST_COMMAND]
 
 
 def test_invalid_arguments_and_missing_config(config, executables):
@@ -59,31 +51,19 @@ def test_missing_ssh(config, monkeypatch):
         ssh.build_ssh_arguments(SSHConnection('prod'), config)
 
 
-@pytest.mark.parametrize('status', [0, 7])
-@pytest.mark.skipif(os.name == 'nt', reason='Exercises the macOS POSIX shell launcher')
-def test_mac_test_command_quotes_and_preserves_status(tmp_path, status):
-    # Exercise real shell parsing without executing SSH or contacting a server.
-    fake = tmp_path / 'fake ssh'
-    fake.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@"\nexit {status}\n')
-    fake.chmod(0o700)
-    arguments = [str(fake), "key ' with ; $(echo INJECTION) # spaces", ssh.TEST_COMMAND]
-    command = ssh._mac_command(arguments, True)
-    result = subprocess.run(shlex.split(command), input='\n', text=True, capture_output=True, check=True)
-    assert arguments[1] in result.stdout
-    assert arguments[2] in result.stdout
-    assert ('completed successfully' if status == 0 else 'failed (exit code 7)') in result.stdout
-    assert 'Press Enter' in result.stdout
-
-
 def test_macos_launch_and_error(config, executables, monkeypatch):
     monkeypatch.setattr(ssh.platform, 'system', lambda: 'Darwin')
     calls = []
     monkeypatch.setattr(ssh.subprocess, 'run', lambda args, **kwargs: calls.append((args, kwargs)))
-    ssh.launch_ssh_terminal(SSHConnection('production'), config, True)
+    ssh.launch_ssh_terminal(SSHConnection('production'), config)
     args, kwargs = calls[0]
     assert args[0] == '/mock/osascript'
-    assert 'do script (item 1 of argv)' in args[2]
-    assert 'printf' in args[3]
+    script = args[2]
+    assert 'set connectionTab to do script ""' in script
+    assert script.index('delay 1') < script.index('do script (item 1 of argv) in connectionTab')
+    assert 'if busy of connectionTab then error' in script
+    assert script.count('do script (item 1 of argv)') == 1
+    assert shlex.split(args[3]) == ['ssh', '-F', str(config), 'production']
     assert kwargs['check'] and 'shell' not in kwargs
 
     def fail(*args, **kwargs):
@@ -101,13 +81,13 @@ def test_windows_launcher(config, monkeypatch, has_terminal):
     calls = []
     monkeypatch.setattr(ssh.subprocess, 'Popen', lambda args, **kwargs: calls.append((args, kwargs)))
     connection = SSHConnection('production', identity_file="C:\\key folder\\key';&")
-    ssh.launch_ssh_terminal(connection, config, True)
+    ssh.launch_ssh_terminal(connection, config)
     args, kwargs = calls[0]
     assert '-NoExit' in args and '-NoProfile' in args
     script = base64.b64decode(args[-1]).decode('utf-16-le')
     assert '-NoNewWindow -Wait -PassThru' in script
-    assert "key'';&" in script
-    assert '$process.ExitCode' in script and 'test completed successfully' in script
+    assert "key'';&" not in script
+    assert '$process.ExitCode' in script
     assert ('new-tab' in args) == has_terminal
     assert kwargs == ({} if has_terminal else {'creationflags': 0x10})
 
@@ -182,4 +162,51 @@ def test_effective_config_uses_real_wildcards_and_include(tmp_path):
 def test_multiple_identity_arguments(config, executables):
     connection = SSHConnection('production', 'example.com', identity_files=['first key', 'second'])
     args = ssh.build_ssh_arguments(connection, config)
-    assert [args[i + 1] for i, value in enumerate(args) if value == '-i'] == ['first key', 'second']
+    assert '-i' not in args  # IdentityFile entries are read by OpenSSH itself.
+
+
+def test_preferred_commands_use_selected_destination(config, executables, monkeypatch):
+    monkeypatch.setattr(ssh, 'get_effective_ssh_config', lambda *args: {
+        'hostname': ['example.com'], 'user': ['deploy'], 'port': ['2222']})
+    host = SSHConnection('production')
+    assert ssh.build_ssh_arguments(host, config, command_format='ssh://alias')[-1] == 'ssh://production'
+    args = ssh.build_ssh_arguments(host, config, command_format='ssh user@hostname -p port')
+    assert args[-1] == 'deploy@example.com' and 'Hostname=example.com' not in args
+    assert args[args.index('-p') + 1] == '2222'
+    args = ssh.build_ssh_arguments(host, config, command_format='ssh://user@hostname:port')
+    assert args[-1] == 'ssh://deploy@example.com:2222'
+
+
+def test_availability_failure_stops_launch(config, executables, monkeypatch):
+    monkeypatch.setattr(ssh, 'get_effective_ssh_config', lambda *args: {
+        'hostname': ['example.com'], 'port': ['22']})
+    def unavailable(*args, **kwargs):
+        raise OSError('Connection refused')
+    monkeypatch.setattr(ssh.socket, 'create_connection', unavailable)
+    with pytest.raises(RuntimeError, match='Host is unavailable'):
+        ssh.launch_ssh_terminal(SSHConnection('production'), config, check_availability=True)
+
+
+@pytest.mark.parametrize('command_format', [
+    'ssh alias', 'ssh user@hostname -p port', 'ssh://alias', 'ssh://user@hostname:port'])
+def test_copy_shares_connect_arguments(config, executables, monkeypatch, command_format):
+    monkeypatch.setattr(ssh.platform, 'system', lambda: 'Darwin')
+    monkeypatch.setattr(ssh, 'get_effective_ssh_config', lambda *args: {
+        'hostname': ['2001:db8::1'], 'user': ['deploy'], 'port': ['2222']})
+    host = SSHConnection('production')
+    connect = ssh.build_ssh_arguments(host, config, command_format=command_format)
+    assert shlex.split(ssh.format_ssh_command(host, config, command_format)) == connect
+    if command_format == 'ssh://user@hostname:port':
+        assert connect[-1] == 'ssh://deploy@[2001:db8::1]:2222'
+
+
+def test_default_config_alias_is_exact_manual_command(config, executables, monkeypatch):
+    monkeypatch.setattr(ssh, 'get_ssh_config_path', lambda: config)
+    monkeypatch.setattr(ssh.platform, 'system', lambda: 'Darwin')
+    host = SSHConnection('otl-staging-nirav', identity_files=['/missing/key', '~/another/key'])
+    assert ssh.build_ssh_arguments(host, config) == ['ssh', 'otl-staging-nirav']
+    assert ssh.format_ssh_command(host, config) == 'ssh otl-staging-nirav'
+    calls = []
+    monkeypatch.setattr(ssh.subprocess, 'run', lambda args, **kwargs: calls.append(args))
+    ssh.launch_ssh_terminal(host, config)
+    assert calls[0][-1] == 'ssh otl-staging-nirav'

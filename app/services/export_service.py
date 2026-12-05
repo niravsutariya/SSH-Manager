@@ -1,4 +1,7 @@
 import json
+from datetime import datetime, timedelta, timezone
+from app.config.ssh_parser import parse_config
+from app.config.ssh_writer import validate_alias
 from dataclasses import fields
 from pathlib import Path
 from app.models.connection import SSHConnection
@@ -29,3 +32,19 @@ def import_connections(import_path: Path) -> list[SSHConnection]:
             validate_group(connection.group)
         connections.append(connection)
     return connections
+
+
+def export_host_config(alias: str, config_path: Path) -> str:
+    """Copy a saved host block, preserving its directives and disabled state."""
+    validate_alias(alias)
+    content = config_path.read_bytes().decode('utf-8')
+    blocks = [block for block in parse_config(content) if alias in block.patterns]
+    if len(blocks) != 1 or not blocks[0].is_simple_alias:
+        raise ValueError('Sharing requires a unique simple Host block. Save the host and refresh first.')
+    block = blocks[0]
+    lines = content.splitlines(keepends=True)[block.start:block.end]
+    # Group UUIDs and ordering refer to this installation, not the shared host.
+    body = ''.join(line for line in lines if not line.strip().startswith(
+        ('#SSHMGroup', '#SSHMOrder', '#SSHM_GROUP:', '#SSHM_LEGACY_GROUPS_MIGRATED', '#SSHMIcon')))
+    timestamp = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime('%d %b %Y %I:%M %p')
+    return f'# Export from SSH Manager {timestamp} IST\n' + body.rstrip() + '\n'

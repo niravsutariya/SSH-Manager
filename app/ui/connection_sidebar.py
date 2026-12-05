@@ -1,15 +1,31 @@
 """Indented sidebar with app-owned drops; writes are handled before refreshing rows."""
-from PySide6.QtCore import Qt, Signal, QMimeData
+from PySide6.QtCore import Qt, Signal, QMimeData, QSize
 from PySide6.QtGui import QDrag, QPainter, QColor, QPen
 from PySide6.QtWidgets import QListWidget, QStyledItemDelegate, QStyleOptionViewItem, QAbstractItemView
+from app.ui.icon_library import availability_icon
+
+STATUS_ROLE = Qt.ItemDataRole.UserRole + 2
 
 
 class IndentedHostDelegate(QStyledItemDelegate):
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        status = index.data(STATUS_ROLE)
+        if status:
+            option.icon = availability_icon(option.icon, status)
+            option.decorationSize = QSize(22, 22)
+            option.features |= QStyleOptionViewItem.ViewItemFeature.HasDecoration
+
     def paint(self, painter, option, index):
         option = QStyleOptionViewItem(option)
         if index.data(Qt.ItemDataRole.UserRole) is not None:
             option.rect.adjust(14, 0, 0, 0)
+        connection = index.data(Qt.ItemDataRole.UserRole)
+        painter.save()
+        if connection is not None and connection.disabled:
+            painter.setOpacity(0.45)
         super().paint(painter, option, index)
+        painter.restore()
 
 
 class ConnectionSidebar(QListWidget):
@@ -27,6 +43,27 @@ class ConnectionSidebar(QListWidget):
         self.drag_source = None
         self.drop_line = None
         self.moves_enabled = False
+        self.availability = {}
+
+    def decorate_availability(self, item):
+        connection = item.data(Qt.ItemDataRole.UserRole)
+        if connection is None:
+            return
+        status, detail = self.availability.get(connection.alias, (None, ''))
+        if connection.disabled:
+            status, detail = None, 'Disabled — enable from the host menu.'
+        item.setData(STATUS_ROLE, status)
+        item.setToolTip(f'{connection.alias}\n{connection.username}@{connection.hostname}'
+                        + (f'\n{detail}' if detail else ''))
+        item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, detail)
+
+    def set_availability(self, alias, status, detail):
+        self.availability[alias] = (status, detail)
+        for row in range(self.count()):
+            item = self.item(row)
+            connection = item.data(Qt.ItemDataRole.UserRole)
+            if connection and connection.alias == alias:
+                self.decorate_availability(item)
 
     def row_identity(self, item):
         if item is None:

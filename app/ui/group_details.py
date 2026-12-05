@@ -38,7 +38,7 @@ class GroupDetails(QWidget):
         self.cards = []
         self.columns = 0
 
-    def set_group(self, name, connections, editable):
+    def set_group(self, name, connections, editable, availability=None):
         self.name_input.setText(name)
         self.name_input.setReadOnly(not editable)
         self.rename_button.setEnabled(editable)
@@ -50,16 +50,53 @@ class GroupDetails(QWidget):
         for connection in connections:
             card = QPushButton()
             card.setObjectName('connectionCard')
+            card.setProperty('hostDisabled', connection.disabled)
             card.setMinimumWidth(0)
-            card.setFixedHeight(88)
+            card.setFixedHeight(72)
             endpoint = f'{connection.username + "@" if connection.username else ""}{connection.hostname or connection.alias}'
             card.setAccessibleName(f'{connection.alias}, {endpoint}')
             card.setToolTip(f'{connection.alias}\n{endpoint}\nOpen connection details')
+            card.setProperty('baseTooltip', card.toolTip())
+            status_label = QLabel(card)
+            status_label.setObjectName('availabilityStatus')
+            status_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            status_label.setTextFormat(Qt.TextFormat.PlainText)
+            status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            status_label.setFixedHeight(24)
+            endpoint_label = QLabel(card)
+            endpoint_label.setObjectName('connectionEndpoint')
+            endpoint_label.setTextFormat(Qt.TextFormat.PlainText)
+            endpoint_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            endpoint_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(1, 1, 1, 1)
+            card_layout.setSpacing(0)
+            card_layout.addWidget(status_label)
+            card_layout.addWidget(endpoint_label, 1)
             card.clicked.connect(lambda checked=False, alias=connection.alias: self.connection_selected.emit(alias))
-            self.cards.append((card, (connection.alias, endpoint)))
+            self.cards.append((card, (connection.alias, 'Disabled' if connection.disabled else endpoint)))
+            status, detail = (availability or {}).get(connection.alias, (None, ''))
+            self.set_availability(connection.alias, status, detail)
         count = len(connections)
         self.count_label.setText(f'{count} connection' + ('' if count == 1 else 's') if count else 'No connections in this group yet.')
         self.arrange_cards()
+
+    def set_availability(self, alias, status, detail):
+        for card, (host_alias, _) in self.cards:
+            if host_alias != alias:
+                continue
+            label = card.findChild(QLabel, 'availabilityStatus')
+            if card.property('hostDisabled'):
+                status, detail = None, ''
+            color = {'available': '#2e7d42', 'checking': '#896600',
+                     'unavailable': '#ac3737', 'unknown': '#56616f'}.get(status)
+            background = color or 'transparent'
+            foreground = 'color: white;' if color else ''
+            label.setStyleSheet(
+                f'background: {background}; {foreground} font-weight: 600; '
+                'border: none; border-top-left-radius: 10px; border-top-right-radius: 10px;')
+            card.setToolTip(card.property('baseTooltip') + (f'\n{detail}' if detail else ''))
+            card.setAccessibleDescription(detail)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -73,6 +110,8 @@ class GroupDetails(QWidget):
             self.grid.removeWidget(card)
         width = max(100, (self.width() - 36 - 12 * (columns - 1)) // columns - 28)
         for index, (card, lines) in enumerate(self.cards):
-            card.setText('\n\n'.join(card.fontMetrics().elidedText(line, Qt.TextElideMode.ElideRight, width) for line in lines))
+            for object_name, line in zip(('availabilityStatus', 'connectionEndpoint'), lines):
+                label = card.findChild(QLabel, object_name)
+                label.setText(label.fontMetrics().elidedText(line, Qt.TextElideMode.ElideRight, width))
             self.grid.addWidget(card, index // columns, index % columns)
         self.columns = columns

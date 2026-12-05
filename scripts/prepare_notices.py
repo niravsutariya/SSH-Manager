@@ -19,6 +19,8 @@ def main():
     sources.mkdir(parents=True, exist_ok=True)
     versions = {'Python': sys.version.split()[0]}
     packages = ['PySide6-Essentials', 'shiboken6', 'platformdirs', 'portalocker', 'pyinstaller']
+    if sys.platform == 'darwin':
+        packages.extend(['pyobjc-core', 'pyobjc-framework-Cocoa'])
     if sys.platform == 'win32':
         packages.append('pywin32')
     for name in packages:

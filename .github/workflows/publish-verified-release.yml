@@ -39,7 +39,7 @@ jobs:
         run: |
           gh run download "$BUILD_RUN" --pattern "ssh-manager-*-$BUILD_SHA" --dir release-assets
           find release-assets -type f -print
-      - name: Publish immutable preview assets
+      - name: Publish release assets
         shell: bash
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
@@ -56,5 +56,5 @@ jobs:
           (cd publish && sha256sum * > SHA256SUMS.txt)
           git show "$RELEASE_TAG:docs/releases/$RELEASE_TAG.md" > release-notes.md
           gh release create "$RELEASE_TAG" publish/* --verify-tag \
-            --title "SSH Manager $RELEASE_TAG — public preview" \
-            --notes-file release-notes.md --prerelease
+            --title "SSH Manager $RELEASE_TAG" \
+            --notes-file release-notes.md --latest

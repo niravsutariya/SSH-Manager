@@ -3,6 +3,9 @@ import shlex
 from dataclasses import dataclass, field
 
 
+DISABLED_PREFIX = "#SSHMDisabled "
+
+
 @dataclass
 class HostBlock:
     start: int
@@ -11,6 +14,7 @@ class HostBlock:
     patterns: list[str] = field(default_factory=list)
     options: dict[str, list[str]] = field(default_factory=dict)
     raw_options: dict[str, list[str]] = field(default_factory=dict)
+    disabled: bool = False
 
     @property
     def is_simple_alias(self) -> bool:
@@ -35,6 +39,9 @@ def parse_config(content: str) -> list[HostBlock]:
     blocks = []
     current = None
     for index, line in enumerate(lines):
+        disabled = line.startswith(DISABLED_PREFIX)
+        if disabled:
+            line = line[len(DISABLED_PREFIX):]
         tokens = tokenize(line)
         if not tokens:
             continue
@@ -46,7 +53,7 @@ def parse_config(content: str) -> list[HostBlock]:
                 current.end = index
             current = None
             if keyword == "host":
-                current = HostBlock(index, len(lines), line, values)
+                current = HostBlock(index, len(lines), line, values, disabled=disabled)
                 blocks.append(current)
         elif current is not None:
             current.options.setdefault(keyword, []).append(" ".join(values))

@@ -48,7 +48,7 @@ Packages are **not Developer ID notarized or Windows code-signed**. Your OS may 
 
 1. Launch SSH Manager. It discovers the configured SSH file, normally `~/.ssh/config`.
 2. Select an existing alias and use **Validate Config** to inspect OpenSSH's effective settings.
-3. Choose **Connect** to open Terminal on macOS, or Windows Terminal/PowerShell on Windows.
+3. Choose **Connect** to open a new Terminal window for each connection on macOS, or Windows Terminal/PowerShell on Windows.
 4. Enter any password or key passphrase in that terminal. SSH Manager does not store it.
 
 Starting the app does not create an empty SSH config. Missing OpenSSH produces a warning. Check its installation with `ssh -V` in Terminal or PowerShell.
@@ -119,7 +119,6 @@ Groups and assignments live in SSH config comments. Settings and history remain 
 - Rename replaces the SSH config atomically. Group comments are included in that transaction. History updates are separate.
 - Batch import validates records first but writes them individually. Earlier imports remain if a later entry fails; the error reports progress. Existing aliases are skipped.
 - Windows ACLs are not audited by the private-key permission indicator. The app does not automatically change existing key or config permissions.
-- Test Connection executes a remote `printf` command; servers that disallow remote commands may reject it even when interactive access works.
 - Finder-launched apps may see a different ssh-agent environment from your shell.
 
 These safeguards make the tool useful for testing and simple configurations; they are not a claim of complete OpenSSH editing support or production readiness.
