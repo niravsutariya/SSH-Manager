@@ -17,6 +17,12 @@ SSH Manager organizes OpenSSH aliases with native Qt widgets on **macOS and Wind
 
 [Support the project](#support-the-project) · [Download releases](https://github.com/niravsutariya/SSH-Manager/releases) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/niravsutariya/SSH-Manager/issues/new/choose) · [Security](SECURITY.md)
 
+## See it in action
+
+![SSH Manager on macOS: browse groups, edit a host, save with Command+S, and search connections](website/assets/ssh-manager-demo.gif)
+
+A short macOS walkthrough using fictional connections. [Watch the animated video (MP4, 28 seconds)](website/assets/ssh-manager-demo.mp4). [View the still image](website/assets/workspace.png).
+
 ## Features
 
 - Search aliases, hostnames, and usernames; organize connections into groups.
@@ -178,3 +184,7 @@ Created and maintained by [Nirav Sutariya](https://github.com/niravsutariya).
 ## License and acknowledgements
 
 SSH Manager is **MIT licensed**. See [LICENSE](LICENSE) for the application license and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for dependency notices. SSH Manager uses Python, Qt/PySide6, platformdirs, Portalocker, and PyInstaller. OpenSSH remains a system dependency and is not bundled.
+
+## Landing page
+
+The standalone HTML/CSS landing page is in [website/](website/README.md), with release download links, a sample app preview, and contribution and sponsorship information.
