@@ -96,3 +96,13 @@ def test_share_host_config_preserves_directives_and_ist_timestamp(tmp_path):
         ' IdentityFile "~/my key"\n LocalForward 3308 localhost:3306\n')
     path.write_text('#SSHMDisabled Host prod\n#SSHMDisabled  HostName example.com\n')
     assert '#SSHMDisabled Host prod\n' in export_host_config('prod', path)
+
+
+def test_share_host_config_normalizes_windows_line_endings(tmp_path):
+    from app.services.export_service import export_host_config
+    path = tmp_path / 'config'
+    original = b'Host prod\r\n HostName example.com\r\n'
+    path.write_bytes(original)
+    result = export_host_config('prod', path)
+    assert result.split('\n', 1)[1] == 'Host prod\n HostName example.com\n'
+    assert path.read_bytes() == original

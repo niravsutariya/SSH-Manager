@@ -699,7 +699,7 @@ def test_sidebar_groups_fold_independently_and_survive_refresh(app, tmp_path, mo
 
 
 
-def test_compact_identities_collapse_add_and_focus(app):
+def test_compact_identities_collapse_add_and_focus(app, tmp_path):
     from PySide6.QtCore import Qt
     dialog = ConnectionDialog([], SSHConnection('prod', 'example.com', identity_files=['first', 'second']))
     dialog.show()
@@ -720,7 +720,7 @@ def test_compact_identities_collapse_add_and_focus(app):
     QTest.keyClicks(field, 'cannot-edit')
     assert field.text() == ''
     assert all(not control.isHidden() for control in row.controls)
-    field.setText('/missing-key')
+    field.setText(str(tmp_path / 'missing-key'))
     assert 'not found' in row.controls[1].toolTip()
     row.controls[0].click()
     assert dialog.get_connection().identities() == ['first', 'second']
@@ -859,8 +859,10 @@ def test_forwarding_modal_add_copy_edit_cancel_and_save(app, tmp_path, monkeypat
     assert not form.diagram.pixmap().isNull()
     assert form.diagram.pixmap().hasAlphaChannel()
     form.copy.click()
-    assert '-L 8000:localhost:80' in app.clipboard().text()
-    assert app.clipboard().text() == 'ssh -nNT -L 8000:localhost:80 prod'
+    import platform
+    expected = ("& 'ssh' '-nNT' '-L' '8000:localhost:80' 'prod'" if platform.system() == 'Windows'
+                else 'ssh -nNT -L 8000:localhost:80 prod')
+    assert app.clipboard().text() == expected
     form.listen.setText('9000')
     overlay.cancel.click()
     assert not window.editor.is_dirty()

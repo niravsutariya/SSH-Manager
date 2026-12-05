@@ -37,7 +37,7 @@ def import_connections(import_path: Path) -> list[SSHConnection]:
 def export_host_config(alias: str, config_path: Path) -> str:
     """Copy a saved host block, preserving its directives and disabled state."""
     validate_alias(alias)
-    content = config_path.read_bytes().decode('utf-8')
+    content = config_path.read_text(encoding='utf-8')
     blocks = [block for block in parse_config(content) if alias in block.patterns]
     if len(blocks) != 1 or not blocks[0].is_simple_alias:
         raise ValueError('Sharing requires a unique simple Host block. Save the host and refresh first.')
