@@ -577,32 +577,46 @@ kbd {
   font-size:2rem;
   color:#edcb86;
 }
-.support-card .button {
+.support-actions {
+  display:grid;
+  gap:12px;
+  margin-top:24px;
+}
+.support-actions .button {
   width:100%;
+  min-height:48px;
 }
-.coffee-link {
-  display:flex;
-  align-items:center;
-  gap:20px;
-  margin-top:25px;
-  padding-top:25px;
-  border-top:1px solid #394138;
-  font-size:.85rem;
+.sponsor-button {
+  background:#27212d;
+  border-color:#74516d;
 }
-.coffee-link img {
-  border-radius:8px;
-  border:6px solid #fff;
-  width:90px;
+.sponsor-button span {
+  color:#f49aca;
+  font-size:1.4rem;
 }
-.coffee-link strong {
-  color:#efd69b;
-  font-size:.95rem;
+.coffee-button {
+  background:#ffdd00;
+  border-color:#ffdd00;
+  color:#171717;
 }
-.coffee-link small {
-  display:block;
-  color:#a6b5bd;
-  font-size:.8rem;
-  margin-top:5px;
+.coffee-button:hover {
+  background:#ffe747;
+  border-color:#ffe747;
+  color:#171717;
+}
+.coffee-button svg {
+  width:22px;
+  height:22px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.8;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+.support-card .support-note {
+  margin:18px 0 0;
+  font-size:.875rem;
+  line-height:1.6;
 }
 .faq {
   border-top:1px solid var(--line);
