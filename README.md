@@ -162,7 +162,13 @@ SSH Manager is free and open source, built and maintained by **Nirav Sutariya**.
 
 **Contribute your time:** fix a bug, improve the interface, write documentation, or test a build on macOS or Windows. You don't need to be an SSH expert—clear bug reports and small improvements matter. Start with the [contribution guide](CONTRIBUTING.md) or [open issues](https://github.com/niravsutariya/SSH-Manager/issues).
 
-**Support maintenance:** sponsorship helps fund ongoing development, cross-platform testing, and release maintenance. [Buy Nirav a coffee](https://buymeacoffee.com/niravsutariya) to support the project. Contributions are welcome whether or not you can provide financial support.
+**Support maintenance:** sponsorship helps fund ongoing development, cross-platform testing, and release maintenance. [Sponsor on GitHub](https://github.com/sponsors/niravsutariya) or [buy Nirav a coffee](https://buymeacoffee.com/niravsutariya) to support the project. Contributions are welcome whether or not you can provide financial support.
+
+<a href="https://buymeacoffee.com/niravsutariya">
+  <img src="assets/sponsor/buy-me-a-coffee-qr.png" width="240" height="240" alt="Scan to support Nirav Sutariya on Buy Me a Coffee">
+</a>
+
+Scan the QR code or [open Buy Me a Coffee](https://buymeacoffee.com/niravsutariya).
 
 A GitHub star or sharing SSH Manager with someone who could use it also helps others discover the project. Thank you for helping maintain a useful tool for everyone.
 

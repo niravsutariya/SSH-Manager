@@ -171,7 +171,7 @@ def test_key_browse_and_phase6_actions(app, tmp_path, monkeypatch):
     dialog = ConnectionDialog([])
     dialog.browse_key_button.click()
     assert dialog.identity_input.text() == str(key)
-    assert 'found' in dialog.identity_status.text()
+    assert 'found' in dialog.identity_status.toolTip()
     dialog.close()
     config, groups = tmp_path / 'config', tmp_path / 'groups.json'
     config.write_text('Host prod\n HostName example.com\n ProxyCommand ssh -W %h:%p "gateway name"\n')
@@ -591,16 +591,18 @@ def test_ssh_option_rows_and_custom_keys(app, tmp_path, monkeypatch):
     window = MainWindow(config, tmp_path / 'groups.json')
     select_first_connection(window)
     options = window.editor.options_editor
-    assert options.rows[0][1].isEditable()
-    options.rows[0][2].setEditText('no')
+    options.open_form(options.rows[0])
+    options.overlay.form.value.setEditText('no')
+    options.overlay.save.click()
     assert window.save_action.isEnabled()
     options.remove_row(options.rows[1])
     options.add_row('LocalForward', '8080 localhost:80')
     options.add_row('LocalForward', '9090 localhost:90')
-    options.advanced.setChecked(True)
-    options.add_row()
-    options.rows[-1][1].setEditText('CustomVendorOption')
-    options.rows[-1][2].setEditText('value')
+    options.open_form()
+    options.overlay.form.advanced.setChecked(True)
+    options.overlay.form.custom_key.setText('CustomVendorOption')
+    options.overlay.form.custom_value.setText('value')
+    options.overlay.save.click()
     window.save_current_editor()
     saved = read_connections(config)[0]
     assert saved.extra_options['tcpkeepalive'] == ['no']
@@ -617,22 +619,46 @@ def test_option_search_notes_boolean_switch_and_custom_guard(app):
     from app.ui.ssh_options_editor import SSHOptionsEditor
     editor = SSHOptionsEditor({'tcpkeepalive': ['yes # keep'], 'verifyhostkeydns': ['ask']})
     editor.show()
-    row, key, value = editor.rows[0]
+    editor.open_form(editor.rows[0])
+    overlay = editor.overlay
+    form = overlay.form
+    key, value = form.key, form.value
+    assert not overlay.isWindow()
     assert key.completer().filterMode() == Qt.MatchFlag.MatchContains
     key.completer().setCompletionPrefix('alive')
     assert key.completer().completionCount() >= 3
-    assert row.notes.text()
-    assert row.switch.isVisible() and row.switch.isChecked()
+    assert form.notes.text()
+    assert form.switch.isVisible() and form.switch.isChecked()
     assert editor.options()['tcpkeepalive'] == ['yes # keep']
-    row.switch.click()
+    form.switch.click()
+    assert editor.options()['tcpkeepalive'] == ['yes # keep']
+    overlay.save.click()
     assert editor.options()['tcpkeepalive'] == ['no']
-    assert not editor.rows[1][0].switch.isVisible()
-    assert editor.rows[1][2].currentText() == 'ask'
-    key.setEditText('UnknownCustomKey')
-    with pytest.raises(ValueError, match='Advanced'):
-        editor.validate_keys()
-    editor.advanced.setChecked(True)
-    editor.validate_keys()
+    editor.open_form(editor.rows[1])
+    assert not editor.overlay.form.switch.isVisible()
+    assert editor.overlay.form.value.currentText() == 'ask'
+    editor.overlay.cancel.click()
+    editor.open_form()
+    overlay = editor.overlay
+    overlay.form.key.setEditText('UnknownCustomKey')
+    overlay.form.value.setEditText('value')
+    assert not overlay.save.isEnabled()
+    overlay.form.advanced.setChecked(True)
+    assert overlay.save.isEnabled()
+    overlay.form.custom_key.setText('Include')
+    assert not overlay.save.isEnabled()
+    overlay.form.key.setEditText('UnknownCustomKey')
+    overlay.cancel.click()
+    assert 'unknowncustomkey' not in editor.options()
+    editor.toggle.click()
+    assert editor.rows_container.isHidden()
+    editor.add_button.click()
+    overlay = editor.overlay
+    overlay.form.key.setEditText('ServerAliveInterval')
+    overlay.form.value.setEditText('60')
+    overlay.save.click()
+    assert not editor.rows_container.isHidden()
+    assert editor.options()['serveraliveinterval'] == ['60']
     editor.close()
 
 
@@ -672,3 +698,142 @@ def test_sidebar_groups_fold_independently_and_survive_refresh(app, tmp_path, mo
     assert window.current_connection().alias == 'prod'
     window.close()
 
+
+
+def test_compact_identities_collapse_add_and_focus(app):
+    from PySide6.QtCore import Qt
+    dialog = ConnectionDialog([], SSHConnection('prod', 'example.com', identity_files=['first', 'second']))
+    dialog.show()
+    app.processEvents()
+    dialog.identity_toggle.click()
+    assert dialog.identity_container.isHidden()
+    assert dialog.identity_toggle.arrowType() == Qt.ArrowType.RightArrow
+    assert dialog.get_connection().identities() == ['first', 'second']
+    assert not dialog.is_dirty()
+    dialog.add_identity_button.click()
+    app.processEvents()
+    assert not dialog.identity_container.isHidden()
+    assert dialog.identity_toggle.arrowType() == Qt.ArrowType.DownArrow
+    row, field = dialog.identity_rows[-1]
+    assert field.hasFocus()
+    assert field.isReadOnly()
+    from PySide6.QtTest import QTest
+    QTest.keyClicks(field, 'cannot-edit')
+    assert field.text() == ''
+    assert all(not control.isHidden() for control in row.controls)
+    field.setText('/missing-key')
+    assert 'not found' in row.controls[1].toolTip()
+    row.controls[0].click()
+    assert dialog.get_connection().identities() == ['first', 'second']
+    dialog.close()
+
+
+def test_option_overlay_stays_inside_window_and_escape_cancels(app):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    dialog = ConnectionDialog([], SSHConnection('prod', 'example.com', extra_options={'tcpkeepalive': ['yes']}))
+    dialog.show()
+    app.processEvents()
+    editor = dialog.options_editor
+    editor.open_form(editor.rows[0])
+    overlay = editor.overlay
+    assert overlay.parentWidget() is dialog
+    assert not dialog.alias_input.isEnabled()
+    overlay.form.value.setEditText('no')
+    dialog.resize(850, 550)
+    app.processEvents()
+    assert overlay.geometry() == dialog.rect()
+    assert overlay.rect().contains(overlay.panel.geometry())
+    QTest.keyClick(overlay.form.key, Qt.Key.Key_Escape)
+    app.processEvents()
+    assert editor.overlay is None
+    assert dialog.alias_input.isEnabled()
+    assert editor.options() == {'tcpkeepalive': ['yes']}
+    assert not dialog.is_dirty()
+    dialog.close()
+
+
+def test_option_form_fixed_width_advanced_text_and_defaults(app):
+    from app.ui.ssh_options_editor import SSHOptionsEditor
+    editor = SSHOptionsEditor({})
+    editor.resize(700, 400)
+    editor.show()
+    editor.open_form()
+    overlay = editor.overlay
+    form = overlay.form
+    form.key.setCurrentText('TCPKeepAlive')
+    app.processEvents()
+    assert form.key.width() == 200
+    assert not form.switch.isHidden()
+    assert form.switch.isChecked()
+    assert form.value.currentText() == 'yes'
+    assert overlay.save.isEnabled()
+    form.value.setEditText('no')
+    assert not form.switch.isHidden()
+    assert not form.switch.isChecked()
+    assert overlay.save.isEnabled()
+    form.switch.click()
+    assert form.value.currentText() == 'yes'
+    form.key.setCurrentText('AddressFamily')
+    assert form.value.currentText() == 'any'
+    form.key.setCurrentText('TCPKeepAlive')
+    assert form.value.currentText() == 'yes'
+    form.key.setCurrentText('ServerAliveInterval')
+    app.processEvents()
+    assert form.key.width() == 200
+    form.advanced.setChecked(True)
+    assert form.key.isHidden() and not form.custom_key.isHidden()
+    assert form.custom_key.width() == 200
+    form.custom_key.setText('VendorOption')
+    assert form.value.isHidden() and form.switch.isHidden()
+    assert not form.custom_value.isHidden()
+    form.custom_value.setText('custom value')
+    assert form.validate() == ('VendorOption', 'custom value')
+    form.advanced.setChecked(False)
+    assert not form.key.isHidden() and form.custom_key.isHidden()
+    assert form.key.currentText() == 'VendorOption'
+    assert not overlay.save.isEnabled()
+    form.advanced.setChecked(True)
+    assert overlay.save.isEnabled()
+    assert overlay.panel.height() <= 260
+    overlay.save.click()
+    assert editor.options() == {'vendoroption': ['custom value']}
+    editor.close()
+
+
+def test_option_advanced_value_preserves_existing_boolean(app):
+    from app.ui.ssh_options_editor import OptionForm
+    form = OptionForm('TCPKeepAlive', 'no')
+    assert form.value.currentText() == 'no'
+    assert not form.switch.isChecked()
+    form.advanced.setChecked(True)
+    assert form.custom_value.text() == 'no'
+    assert form.value.isHidden() and form.switch.isHidden()
+    form.custom_value.setText('yes # keep comment')
+    assert form.validate() == ('TCPKeepAlive', 'yes # keep comment')
+    form.advanced.setChecked(False)
+    assert form.value.currentText() == 'yes # keep comment'
+    assert form.switch.isChecked()
+    form.close()
+
+
+def test_option_without_choices_uses_textbox(app):
+    from app.ui.ssh_options_editor import OptionForm
+    form = OptionForm('RemoteCommand', 'exec bash')
+    assert form.value.isHidden()
+    assert form.switch.isHidden()
+    assert not form.custom_value.isHidden()
+    assert form.custom_value.text() == 'exec bash'
+    form.custom_value.setText('exec zsh')
+    assert form.validate() == ('RemoteCommand', 'exec zsh')
+    form.advanced.setChecked(True)
+    form.advanced.setChecked(False)
+    assert form.custom_value.text() == 'exec zsh'
+    form.key.setCurrentText('AddressFamily')
+    assert not form.value.isHidden()
+    assert form.custom_value.isHidden()
+    assert form.value.currentText() == 'any'
+    form.key.setCurrentText('TCPKeepAlive')
+    assert not form.switch.isHidden()
+    assert form.switch.isChecked()
+    form.close()

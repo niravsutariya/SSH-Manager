@@ -1,9 +1,10 @@
 from pathlib import Path
 from copy import deepcopy
 from PySide6.QtCore import Qt, QSize, QUrl
-from PySide6.QtGui import QAction, QKeySequence, QDesktopServices
+from PySide6.QtGui import QAction, QKeySequence, QDesktopServices, QPixmap
 from app import APP_NAME, APP_VERSION, APP_DESCRIPTION, APP_AUTHOR
 from app.services.logging_service import log_failure
+from app.utils.resources import sponsor_qr_path
 from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSplitter,
@@ -269,18 +270,26 @@ class MainWindow(QMainWindow):
     def show_support(self):
         dialog = QMessageBox(self)
         dialog.setWindowTitle('Support SSH Manager')
+        qr = QPixmap(str(sponsor_qr_path()))
+        if not qr.isNull():
+            dialog.setIconPixmap(qr.scaled(240, 240, Qt.AspectRatioMode.KeepAspectRatio,
+                                           Qt.TransformationMode.SmoothTransformation))
         dialog.setText('Help keep SSH Manager free and open source.')
         dialog.setInformativeText(
             'Maintained by Nirav Sutariya. Sponsorship supports ongoing development, '
             'macOS and Windows testing, and release maintenance.\n\n'
             'Everyone can contribute: report a bug, improve documentation, test a build, '
-            'or submit a fix. Small contributions make a difference.')
+            'or submit a fix. Small contributions make a difference.\n\n'
+            'Scan the QR code for Buy Me a Coffee, or support the project through GitHub Sponsors.')
         sponsor = dialog.addButton('Buy me a coffee', QMessageBox.ButtonRole.ActionRole)
+        github_sponsor = dialog.addButton('GitHub Sponsors', QMessageBox.ButtonRole.ActionRole)
         contribute = dialog.addButton('Contribute', QMessageBox.ButtonRole.ActionRole)
         dialog.addButton(QMessageBox.StandardButton.Close)
         dialog.exec()
         if dialog.clickedButton() is sponsor:
             url = 'https://buymeacoffee.com/niravsutariya'
+        elif dialog.clickedButton() is github_sponsor:
+            url = 'https://github.com/sponsors/niravsutariya'
         elif dialog.clickedButton() is contribute:
             url = 'https://github.com/niravsutariya/SSH-Manager/blob/main/CONTRIBUTING.md'
         else:

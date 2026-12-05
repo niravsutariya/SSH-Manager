@@ -35,6 +35,17 @@ def glass_stylesheet(dark: bool) -> str:
         QDialog#connectionEditor QLineEdit, QDialog#connectionEditor QSpinBox,
         QDialog#connectionEditor QComboBox {{ padding: 5px 8px; border-radius: 7px; }}
         QDialog#connectionEditor QPushButton {{ padding: 6px 12px; border-radius: 7px; }}
+        QDialog#connectionEditor QLineEdit[role="connectionField"],
+        QDialog#connectionEditor QSpinBox[role="connectionField"] {{ padding: 2px 6px; }}
+        QDialog#connectionEditor QPushButton#connectionIcon {{ padding: 0; border: none; background: transparent; }}
+        QDialog#connectionEditor QLineEdit#identityPath {{ background: transparent; border: none; padding: 2px 4px; }}
+        QToolButton[role="identityAction"] {{ padding: 0; font-size: 13px; border-radius: 4px; }}
+        QToolButton#addIdentity {{ color: #ff9500; font-size: 16px; }}
+        QToolButton#removeIdentity {{ color: {'#ff7272' if dark else '#bd3030'}; font-size: 16px; }}
+        QWidget#optionOverlay {{ background: rgba(0, 0, 0, 125); }}
+        QFrame#optionModal {{ background: {start}; border: 1px solid {border}; border-radius: 14px; }}
+        QFrame#optionModal QLineEdit, QFrame#optionModal QComboBox {{ padding: 5px 8px; border-radius: 7px; }}
+        QFrame#optionModal QPushButton {{ padding: 6px 12px; border-radius: 7px; }}
         QLabel#editorTitle {{ font-size: 19px; font-weight: 600; padding-bottom: 4px; }}
         QLabel#appTitle {{ font-size: 24px; font-weight: 700; }}
         QLabel#detailTitle {{ font-size: 24px; font-weight: 600; padding: 10px 0; }}
