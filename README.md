@@ -9,6 +9,7 @@
   <a href="https://github.com/niravsutariya/SSH-Manager/releases"><img src="https://img.shields.io/github/v/release/niravsutariya/SSH-Manager?include_prereleases" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Python-3.12%2B-blue" alt="Python 3.12 or newer">
   <img src="https://img.shields.io/badge/UI-PySide6-green" alt="PySide6 native UI">
+  <a href="https://github.com/sponsors/niravsutariya"><img src="https://img.shields.io/badge/Sponsor-Nirav%20Sutariya-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor Nirav Sutariya on GitHub"></a>
 </p>
 
 SSH Manager organizes OpenSSH aliases with native Qt widgets on **macOS and Windows**. Browse connections, organize groups, inspect effective configuration, and launch your system SSH client in an external terminal.
@@ -162,6 +163,8 @@ For existing installations, choose **File → Migrate Legacy Groups…**. Migrat
 Group edits use the same permissions, lock, hash checks, and Include/Match restrictions as connection edits. Invalid or ambiguous group metadata is rejected. JSON connection export/import preserves group names; importing into a different config uses that config's existing UUID for the name, or generates a new one.
 
 ## Support the project
+
+<a href="https://github.com/sponsors/niravsutariya"><img src="https://img.shields.io/badge/Sponsor-Nirav%20Sutariya-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor Nirav Sutariya on GitHub"></a>
 
 SSH Manager is free and open source, built and maintained by **Nirav Sutariya**. If it makes your daily work easier, help keep it improving for everyone.
 
