@@ -1,0 +1,29 @@
+# SSH Manager
+
+> SSH Manager is a free, MIT-licensed SSH config GUI and connection manager for macOS and Windows, created by Nirav Sutariya.
+
+It is a native Python/PySide6 desktop application. It edits supported OpenSSH Host entries and launches the system OpenSSH client in an external terminal. It is useful for developers, DevOps engineers, system administrators, and homelab users looking for a desktop UI for SSH configuration.
+
+## Official sources
+
+- [Product overview and downloads](https://sshmanager.dev/): Features, platform requirements, screenshots, and FAQs.
+- [Source and documentation](https://github.com/niravsutariya/SSH-Manager): Public source code and setup instructions.
+- [Releases](https://github.com/niravsutariya/SSH-Manager/releases): Available binaries and release notes.
+- [Contributing](https://github.com/niravsutariya/SSH-Manager/blob/main/CONTRIBUTING.md): Ways to contribute.
+- [License](https://github.com/niravsutariya/SSH-Manager/blob/main/LICENSE): MIT application license; dependencies retain their own licenses.
+
+## Capabilities
+
+Group and search hosts; rearrange groups and connections; edit aliases and connection details inline; manage multiple identity files; choose SSH options or enter custom directives; import and export JSON connection records; inspect effective OpenSSH settings and ssh-agent status. Group metadata uses comments in the SSH config. History records last launched, not successful authentication.
+
+## Requirements and limitations
+
+The advertised v1.0.2 packages support macOS 14+ on Apple Silicon and Windows 10/11 x64. Check the release page for current downloads. The system OpenSSH client is required for sessions. SSH Manager does not provide an embedded terminal, store passwords, or store private-key contents. OpenSSH handles authentication and host-key verification.
+
+Editing is limited to supported, unambiguous Host entries. Files containing Include or Match are protected from edits. Backups, atomic writes, shared locks, and content-hash checks reduce write risks; unrelated editors can still race with saves. Test edits using a separate config first. JSON exports contain sensitive connection metadata and key paths. Packages are unsigned; the macOS app is not notarized.
+
+## Maintainer
+
+- [Nirav Sutariya](https://github.com/niravsutariya)
+
+This file is an optional factual reading aid, not a requirement for indexing or a guarantee of AI recommendations. The visible website and repository are the primary sources.

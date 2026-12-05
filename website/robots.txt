@@ -1,0 +1,7 @@
+# Public product information is available to search and AI crawlers.
+# This wildcard rule includes Googlebot, Bingbot, OAI-SearchBot,
+# ChatGPT-User, Claude-SearchBot, Claude-User, and other compliant bots.
+User-agent: *
+Allow: /
+
+Sitemap: https://sshmanager.dev/sitemap.xml
