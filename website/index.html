@@ -1,144 +1,315 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SSH Manager — Free SSH Config GUI for macOS &amp; Windows</title>
-  <meta name="description" content="Free, open-source SSH config GUI for macOS and Windows. Organize hosts, edit OpenSSH configuration, manage SSH keys, and launch connections in your terminal.">
-  <meta name="keywords" content="SSH Manager, SSH config GUI, SSH configuration editor, OpenSSH GUI, SSH connection manager, macOS SSH manager, Windows SSH manager, open source SSH tools">
-  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
-  <link rel="canonical" href="https://sshmanager.dev/">
-  <meta name="theme-color" content="#0b1116">
-  <meta name="author" content="Nirav Sutariya">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="SSH Manager">
-  <meta property="og:locale" content="en_US">
-  <meta property="og:url" content="https://sshmanager.dev/">
-  <meta property="og:title" content="SSH Manager — Free SSH Config GUI for macOS &amp; Windows">
-  <meta property="og:description" content="Free, open-source SSH config GUI for macOS and Windows. Organize hosts, edit OpenSSH configuration, manage SSH keys, and launch connections in your terminal.">
-  <meta property="og:image" content="https://sshmanager.dev/assets/workspace.png">
-  <meta property="og:image:width" content="1100">
-  <meta property="og:image:height" content="754">
-  <meta property="og:image:alt" content="SSH Manager desktop interface with grouped SSH hosts and an inline configuration editor">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="SSH Manager — Free SSH Config GUI for macOS &amp; Windows">
-  <meta name="twitter:description" content="Free, open-source SSH config GUI for macOS and Windows. Organize hosts, edit OpenSSH configuration, manage SSH keys, and launch connections in your terminal.">
-  <meta name="twitter:image" content="https://sshmanager.dev/assets/workspace.png">
-  <meta name="twitter:image:alt" content="SSH Manager desktop interface with grouped SSH hosts and an inline configuration editor">
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Person",
-      "@id": "https://sshmanager.dev/#author",
-      "name": "Nirav Sutariya",
-      "url": "https://github.com/niravsutariya"
-    },
-    {
-      "@type": "WebSite",
-      "@id": "https://sshmanager.dev/#website",
-      "name": "SSH Manager",
-      "url": "https://sshmanager.dev/",
-      "inLanguage": "en",
-      "publisher": {
-        "@id": "https://sshmanager.dev/#author"
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SSH Manager — Free SSH Config GUI for macOS &amp; Windows</title>
+    <meta
+      name="description"
+      content="Free, open-source SSH config GUI for macOS and Windows. Organize hosts, edit OpenSSH configuration, manage SSH keys, and launch connections in your terminal."
+    />
+    <meta
+      name="keywords"
+      content="SSH Manager, SSH config GUI, SSH configuration editor, OpenSSH GUI, SSH connection manager, macOS SSH manager, Windows SSH manager, open source SSH tools"
+    />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <link rel="canonical" href="https://sshmanager.dev/" />
+    <meta name="theme-color" content="#0b1116" />
+    <meta name="author" content="Nirav Sutariya" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="SSH Manager" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://sshmanager.dev/" />
+    <meta
+      property="og:title"
+      content="SSH Manager — Free SSH Config GUI for macOS &amp; Windows"
+    />
+    <meta
+      property="og:description"
+      content="Free, open-source SSH config GUI for macOS and Windows. Organize hosts, edit OpenSSH configuration, manage SSH keys, and launch connections in your terminal."
+    />
+    <meta
+      property="og:image"
+      content="https://sshmanager.dev/assets/workspace.png"
+    />
+    <meta property="og:image:width" content="1100" />
+    <meta property="og:image:height" content="754" />
+    <meta
+      property="og:image:alt"
+      content="SSH Manager desktop interface with grouped SSH hosts and an inline configuration editor"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="SSH Manager — Free SSH Config GUI for macOS &amp; Windows"
+    />
+    <meta
+      name="twitter:description"
+      content="Free, open-source SSH config GUI for macOS and Windows. Organize hosts, edit OpenSSH configuration, manage SSH keys, and launch connections in your terminal."
+    />
+    <meta
+      name="twitter:image"
+      content="https://sshmanager.dev/assets/workspace.png"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="SSH Manager desktop interface with grouped SSH hosts and an inline configuration editor"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Person",
+            "@id": "https://sshmanager.dev/#author",
+            "name": "Nirav Sutariya",
+            "url": "https://github.com/niravsutariya"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://sshmanager.dev/#website",
+            "name": "SSH Manager",
+            "url": "https://sshmanager.dev/",
+            "inLanguage": "en",
+            "publisher": {
+              "@id": "https://sshmanager.dev/#author"
+            }
+          },
+          {
+            "@type": "WebPage",
+            "@id": "https://sshmanager.dev/#webpage",
+            "url": "https://sshmanager.dev/",
+            "name": "SSH Manager — Free SSH Config GUI for macOS & Windows",
+            "description": "Free, open-source SSH config GUI for macOS and Windows. Organize hosts, edit OpenSSH configuration, manage SSH keys, and launch connections in your terminal.",
+            "inLanguage": "en",
+            "isPartOf": {
+              "@id": "https://sshmanager.dev/#website"
+            },
+            "mainEntity": {
+              "@id": "https://sshmanager.dev/#software"
+            }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://sshmanager.dev/#software",
+            "name": "SSH Manager",
+            "url": "https://sshmanager.dev/",
+            "description": "Free, open-source SSH config GUI for macOS and Windows. Organize hosts, edit OpenSSH configuration, manage SSH keys, and launch connections in your terminal.",
+            "applicationCategory": "DeveloperApplication",
+            "applicationSubCategory": "SSH configuration editor and connection manager",
+            "operatingSystem": [
+              "macOS 14 or later (Apple Silicon)",
+              "Windows 10 or 11 (x64)"
+            ],
+            "softwareVersion": "1.0.2",
+            "softwareRequirements": "System OpenSSH client; external terminal for SSH sessions.",
+            "author": {
+              "@id": "https://sshmanager.dev/#author"
+            },
+            "license": "https://github.com/niravsutariya/SSH-Manager/blob/main/LICENSE",
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD",
+              "url": "https://sshmanager.dev/#download"
+            },
+            "image": "https://sshmanager.dev/assets/app.png",
+            "screenshot": "https://sshmanager.dev/assets/workspace.png",
+            "sameAs": ["https://github.com/niravsutariya/SSH-Manager"],
+            "downloadUrl": [
+              "https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-1.0.2.dmg",
+              "https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-Setup-1.0.2.exe"
+            ],
+            "releaseNotes": "https://github.com/niravsutariya/SSH-Manager/releases/tag/v1.0.2",
+            "featureList": [
+              "Group and search SSH hosts",
+              "Inline SSH configuration editing",
+              "Multiple identity files",
+              "Searchable SSH options and custom directives",
+              "External terminal sessions using system OpenSSH",
+              "Configuration backups and external-change detection",
+              "JSON connection import and export"
+            ]
+          }
+        ]
       }
-    },
-    {
-      "@type": "WebPage",
-      "@id": "https://sshmanager.dev/#webpage",
-      "url": "https://sshmanager.dev/",
-      "name": "SSH Manager — Free SSH Config GUI for macOS & Windows",
-      "description": "Free, open-source SSH config GUI for macOS and Windows. Organize hosts, edit OpenSSH configuration, manage SSH keys, and launch connections in your terminal.",
-      "inLanguage": "en",
-      "isPartOf": {
-        "@id": "https://sshmanager.dev/#website"
-      },
-      "mainEntity": {
-        "@id": "https://sshmanager.dev/#software"
-      }
-    },
-    {
-      "@type": "SoftwareApplication",
-      "@id": "https://sshmanager.dev/#software",
-      "name": "SSH Manager",
-      "url": "https://sshmanager.dev/",
-      "description": "Free, open-source SSH config GUI for macOS and Windows. Organize hosts, edit OpenSSH configuration, manage SSH keys, and launch connections in your terminal.",
-      "applicationCategory": "DeveloperApplication",
-      "applicationSubCategory": "SSH configuration editor and connection manager",
-      "operatingSystem": [
-        "macOS 14 or later (Apple Silicon)",
-        "Windows 10 or 11 (x64)"
-      ],
-      "softwareVersion": "1.0.2",
-      "softwareRequirements": "System OpenSSH client; external terminal for SSH sessions.",
-      "author": {
-        "@id": "https://sshmanager.dev/#author"
-      },
-      "license": "https://github.com/niravsutariya/SSH-Manager/blob/main/LICENSE",
-      "isAccessibleForFree": true,
-      "offers": {
-        "@type": "Offer",
-        "price": "0",
-        "priceCurrency": "USD",
-        "url": "https://sshmanager.dev/#download"
-      },
-      "image": "https://sshmanager.dev/assets/app.png",
-      "screenshot": "https://sshmanager.dev/assets/workspace.png",
-      "sameAs": [
-        "https://github.com/niravsutariya/SSH-Manager"
-      ],
-      "downloadUrl": [
-        "https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-1.0.2.dmg",
-        "https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-Setup-1.0.2.exe"
-      ],
-      "releaseNotes": "https://github.com/niravsutariya/SSH-Manager/releases/tag/v1.0.2",
-      "featureList": [
-        "Group and search SSH hosts",
-        "Inline SSH configuration editing",
-        "Multiple identity files",
-        "Searchable SSH options and custom directives",
-        "External terminal sessions using system OpenSSH",
-        "Configuration backups and external-change detection",
-        "JSON connection import and export"
-      ]
-    }
-  ]
-}
-  </script>
-  <link rel="icon" href="assets/app.png">
-  <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="site-header wrap">
-  <a class="brand" href="#" aria-label="SSH Manager home"><img src="assets/app.png" alt="" width="38" height="38"> SSH Manager</a>
-  <nav aria-label="Main navigation"><a href="#features">Features</a><a href="#community">Open source</a><a href="https://github.com/niravsutariya/SSH-Manager">GitHub</a><a class="button small" href="#download">Download</a></nav>
-</header>
-<main id="main">
-  <section class="hero wrap">
-    <a class="release" href="https://github.com/niravsutariya/SSH-Manager/releases/tag/v1.0.2"><span>v1.0.2</span> Built for macOS &amp; Windows</a>
-    <h1>Your SSH config.<br><em>One calm workspace.</em></h1>
-    <p class="hero-copy">SSH Manager is a free, open-source SSH config GUI and connection manager for macOS and Windows. Organize hosts, edit your OpenSSH configuration, and connect through your existing terminal.</p>
-    <div class="hero-actions"><a class="button primary" href="https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-1.0.2.dmg"><span aria-hidden="true">⌘</span> Download for macOS</a><a class="button" href="https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-Setup-1.0.2.exe"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M1 2h8v7H1zm10 0h8v7h-8zM1 11h8v7H1zm10 0h8v7h-8z"/></svg> Download for Windows</a></div>
-    <p class="micro">Free &amp; open source <span>·</span> No app account required <span>·</span> Your config stays yours</p>
-    <figure class="workspace"><div class="window-chrome" aria-hidden="true"><i></i><i></i><i></i><span>SSH Manager / your workspace</span><b>Native desktop</b></div><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/workspace.png"><img src="assets/ssh-manager-demo.gif" alt="macOS app demo: browse groups, edit a hostname, save with Command+S, and search connections." width="1100" height="754" fetchpriority="high"></picture><figcaption>12-second macOS demo with fictional connections. <a href="assets/ssh-manager-demo.mp4">Watch the 28-second video</a> · <a href="assets/workspace.png">View still image</a> · <a href="#download">Platform requirements</a>.</figcaption></figure>
-  </section>
-  <div class="built-for wrap"><p>FOR THE PEOPLE WHO KEEP THINGS RUNNING</p><div><span>Developers</span><span>DevOps &amp; SRE</span><span>System administrators</span><span>Homelab builders</span></div></div>
-  <section id="features" class="section wrap">
-    <div class="section-heading"><p class="eyebrow">LESS CONFIG HUNTING. MORE BUILDING.</p><h2>A desktop UI for<br>your SSH connections.</h2><p>Keep work, personal projects, and environments organized without turning connection management into another project.</p></div>
-    <div class="features">
-      <article class="feature"><span class="feature-symbol" aria-hidden="true">▤</span><h3>A home for every host</h3><p>Group connections by project or environment. Drag hosts between groups, reorder your sidebar, and find a connection by alias, host, or user.</p><div class="tags"><span>Drag &amp; drop</span><span>Search</span><span>Custom icons</span></div></article>
-      <article class="feature"><span class="feature-symbol" aria-hidden="true">⌘</span><h3>Edit without the detour</h3><p>Select a host and edit directly. Rename aliases, manage multiple identities, and save with Cmd+S or Ctrl+S. Unsaved changes stay protected.</p><div class="shortcut"><kbd>⌘ / Ctrl</kbd><span>+</span><kbd>S</kbd><span>and you're done.</span></div></article>
-      <article class="feature"><span class="feature-symbol" aria-hidden="true">≡</span><h3>Options, without the guesswork</h3><p>Search SSH options, read notes beside your settings, and toggle yes/no values. Need something specific? Enable custom option keys.</p><div class="option-example"><code>TCPKeepAlive</code><span class="switch-example">yes</span></div></article>
-      <article class="feature"><span class="feature-symbol" aria-hidden="true">&gt;_</span><h3>Your terminal. Your OpenSSH.</h3><p>Launch an external terminal for authentication and interactive sessions. Keep using your private keys, ssh-agent, and familiar SSH prompts.</p><div class="terminal-line"><span>$</span> ssh api-production<span class="cursor" aria-hidden="true"></span></div></article>
-    </div>
-    <div class="utility-strip"><span>Duplicate connections</span><span>JSON import &amp; export</span><span>SSH-agent status</span><span>Last-launched history</span><span>Light &amp; dark appearance</span></div>
-  </section>
-  <section class="safety section wrap" id="safety">
-    <div><p class="eyebrow">BUILT AROUND YOUR EXISTING CONFIG</p><h2>A helpful interface.<br>A careful editor.</h2><p>Your OpenSSH config remains the source of truth. Group metadata is stored in comments, so organization travels with your file.</p><ul class="check-list"><li>Backups before config replacement</li><li>Atomic writes and stale-file detection</li><li>Shared locks for cooperating app instances</li><li>Passwords and key contents are never stored by the app</li></ul><a class="text-link" href="https://github.com/niravsutariya/SSH-Manager#data-and-safety">Read the safety model</a></div>
-    <div class="config-panel"><div class="panel-heading"><span>~/.ssh/config</span><span>Still your file</span></div><pre><code><span class="code-comment"># Your connections, organized.</span>
+    </script>
+    <link rel="icon" href="assets/app.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header wrap">
+      <a class="brand" href="#" aria-label="SSH Manager home"
+        ><img src="assets/app.png" alt="" width="38" height="38" /> SSH
+        Manager</a
+      >
+      <nav aria-label="Main navigation">
+        <a href="#features">Features</a><a href="#community">Open source</a
+        ><a href="https://github.com/niravsutariya/SSH-Manager">GitHub</a
+        ><a class="button small" href="#download">Download</a>
+      </nav>
+    </header>
+    <main id="main">
+      <section class="hero wrap">
+        <a
+          class="release"
+          href="https://github.com/niravsutariya/SSH-Manager/releases/tag/v1.0.2"
+          ><span>v1.0.2</span> Built for macOS &amp; Windows</a
+        >
+        <h1>Your SSH config.<br /><em>One calm workspace.</em></h1>
+        <p class="hero-copy">
+          SSH Manager is a free, open-source SSH config GUI and connection
+          manager for macOS and Windows. Organize hosts, edit your OpenSSH
+          configuration, and connect through your existing terminal.
+        </p>
+        <div class="hero-actions">
+          <a
+            class="button primary"
+            href="https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-1.0.2.dmg"
+            ><span aria-hidden="true">⌘</span> Download for macOS</a
+          ><a
+            class="button"
+            href="https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-Setup-1.0.2.exe"
+            ><svg aria-hidden="true" viewBox="0 0 20 20">
+              <path d="M1 2h8v7H1zm10 0h8v7h-8zM1 11h8v7H1zm10 0h8v7h-8z" />
+            </svg>
+            Download for Windows</a
+          >
+        </div>
+        <p class="micro">
+          Free &amp; open source <span>·</span> No app account required
+          <span>·</span> Your config stays yours
+        </p>
+        <figure class="workspace">
+          <div class="window-chrome" aria-hidden="true">
+            <i></i><i></i><i></i><span>SSH Manager / your workspace</span
+            ><b>Native desktop</b>
+          </div>
+          <picture
+            ><source
+              media="(prefers-reduced-motion: reduce)"
+              srcset="assets/workspace.png" />
+            <img
+              src="assets/ssh-manager-demo.gif"
+              alt="macOS app demo: browse groups, edit a hostname, save with Command+S, and search connections."
+              width="1100"
+              height="754"
+              fetchpriority="high"
+          /></picture>
+          <figcaption>
+            12-second macOS demo with fictional connections.
+            <a href="assets/ssh-manager-demo.mp4">Watch the 28-second video</a>
+            · <a href="assets/workspace.png">View still image</a> ·
+            <a href="#download">Platform requirements</a>.
+          </figcaption>
+        </figure>
+      </section>
+      <div class="built-for wrap">
+        <p>FOR THE PEOPLE WHO KEEP THINGS RUNNING</p>
+        <div>
+          <span>Developers</span><span>DevOps &amp; SRE</span
+          ><span>System administrators</span><span>Homelab builders</span>
+        </div>
+      </div>
+      <section id="features" class="section wrap">
+        <div class="section-heading">
+          <p class="eyebrow">LESS CONFIG HUNTING. MORE BUILDING.</p>
+          <h2>A desktop UI for<br />your SSH connections.</h2>
+          <p>
+            Keep work, personal projects, and environments organized without
+            turning connection management into another project.
+          </p>
+        </div>
+        <div class="features">
+          <article class="feature">
+            <span class="feature-symbol" aria-hidden="true">▤</span>
+            <h3>A home for every host</h3>
+            <p>
+              Group connections by project or environment. Drag hosts between
+              groups, reorder your sidebar, and find a connection by alias,
+              host, or user.
+            </p>
+            <div class="tags">
+              <span>Drag &amp; drop</span><span>Search</span
+              ><span>Custom icons</span>
+            </div>
+          </article>
+          <article class="feature">
+            <span class="feature-symbol" aria-hidden="true">⌘</span>
+            <h3>Edit without the detour</h3>
+            <p>
+              Select a host and edit directly. Rename aliases, manage multiple
+              identities, and save with Cmd+S or Ctrl+S. Unsaved changes stay
+              protected.
+            </p>
+            <div class="shortcut">
+              <kbd>⌘ / Ctrl</kbd><span>+</span><kbd>S</kbd
+              ><span>and you're done.</span>
+            </div>
+          </article>
+          <article class="feature">
+            <span class="feature-symbol" aria-hidden="true">≡</span>
+            <h3>Options, without the guesswork</h3>
+            <p>
+              Search SSH options, read notes beside your settings, and toggle
+              yes/no values. Need something specific? Enable custom option keys.
+            </p>
+            <div class="option-example">
+              <code>TCPKeepAlive</code><span class="switch-example">yes</span>
+            </div>
+          </article>
+          <article class="feature">
+            <span class="feature-symbol" aria-hidden="true">&gt;_</span>
+            <h3>Your terminal. Your OpenSSH.</h3>
+            <p>
+              Launch an external terminal for authentication and interactive
+              sessions. Keep using your private keys, ssh-agent, and familiar
+              SSH prompts.
+            </p>
+            <div class="terminal-line">
+              <span>$</span> ssh api-production<span
+                class="cursor"
+                aria-hidden="true"
+              ></span>
+            </div>
+          </article>
+        </div>
+        <div class="utility-strip">
+          <span>Duplicate connections</span><span>JSON import &amp; export</span
+          ><span>SSH-agent status</span><span>Last-launched history</span
+          ><span>Light &amp; dark appearance</span>
+        </div>
+      </section>
+      <section class="safety section wrap" id="safety">
+        <div>
+          <p class="eyebrow">BUILT AROUND YOUR EXISTING CONFIG</p>
+          <h2>A helpful interface.<br />A careful editor.</h2>
+          <p>
+            Your OpenSSH config remains the source of truth. Group metadata is
+            stored in comments, so organization travels with your file.
+          </p>
+          <ul class="check-list">
+            <li>Backups before config replacement</li>
+            <li>Atomic writes and stale-file detection</li>
+            <li>Shared locks for cooperating app instances</li>
+            <li>Passwords and key contents are never stored by the app</li>
+          </ul>
+          <a
+            class="text-link"
+            href="https://github.com/niravsutariya/SSH-Manager#data-and-safety"
+            >Read the safety model</a
+          >
+        </div>
+        <div class="config-panel">
+          <div class="panel-heading">
+            <span>~/.ssh/config</span><span>Still your file</span>
+          </div>
+          <pre><code><span class="code-comment"># Your connections, organized.</span>
 <span class="code-key">Host</span> api-production
     HostName  api.example.com
     User      deploy
@@ -148,40 +319,282 @@
     <span class="code-comment"># SSH Manager group metadata
     # lives in comments.</span>
     ServerAliveInterval 60
-    TCPKeepAlive yes</code></pre><div class="safety-note"><strong>Careful by design</strong><p>Editing is limited to supported, unambiguous Host blocks. Files containing Include or Match are protected from edits. Other editors can still race with a save.</p></div></div>
-  </section>
-  <section id="download" class="download-section section">
-    <div class="wrap"><div class="section-heading centered"><p class="eyebrow">MAKE ROOM FOR A CALMER WORKFLOW</p><h2>Download SSH Manager.</h2><p>Download v1.0.2. No Python installation needed for packaged apps.</p></div>
-    <div class="download-grid">
-      <article class="download-card"><span class="platform-icon" aria-hidden="true">⌘</span><div><h3>For macOS</h3><p>macOS 14+ · Apple Silicon</p></div><a class="button primary" href="https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-1.0.2.dmg">Download .dmg</a><p class="install-note">Open the disk image and copy SSH Manager to Applications. Intel Mac binaries are not provided.</p></article>
-      <article class="download-card"><svg class="platform-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M1 2h8v7H1zm10 0h8v7h-8zM1 11h8v7H1zm10 0h8v7h-8z"/></svg><div><h3>For Windows</h3><p>Windows 10 / 11 · x64</p></div><a class="button primary" href="https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-Setup-1.0.2.exe">Download installer .exe</a><p class="install-note">Install for your user, or choose the <a href="https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-1.0.2-Windows.zip">portable ZIP</a>. Keep its extracted files together.</p></article>
-    </div>
-    <div class="download-footnote"><p>Requires the system OpenSSH client. Packages are unsigned and the macOS app is not notarized; your OS may show a trust warning. Test edits with a separate config first.</p><div><a href="https://github.com/niravsutariya/SSH-Manager/releases/tag/v1.0.2">Release notes</a><a href="https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SHA256SUMS.txt">SHA256 checksums</a><a href="https://github.com/niravsutariya/SSH-Manager#development-and-packaging">Build from source</a></div></div>
-    </div>
-  </section>
-  <section id="community" class="section wrap community">
-    <div><p class="eyebrow">OPEN SOURCE. OPEN INVITATION.</p><h2>Useful tools get better<br>when we build together.</h2><p>Created and maintained by <a href="https://github.com/niravsutariya">Nirav Sutariya</a>. SSH Manager is MIT licensed, and there's room for everyone to help.</p><p>Report a bug. Test a Windows build. Improve the docs. Ship a small fix. You don't need to be an SSH expert to make a difference.</p><div class="community-actions"><a class="button" href="https://github.com/niravsutariya/SSH-Manager/blob/main/CONTRIBUTING.md">Start contributing</a><a class="text-link" href="https://github.com/niravsutariya/SSH-Manager">Explore the source</a></div></div>
-    <aside class="support-card">
-      <span class="heart" aria-hidden="true">♡</span>
-      <h3>Help keep it moving.</h3>
-      <p>Sponsorship supports ongoing development, platform testing, and release maintenance.</p>
-      <div class="support-actions">
-        <a class="button sponsor-button" href="https://github.com/sponsors/niravsutariya"><span aria-hidden="true">♡</span> Sponsor on GitHub</a>
-        <a class="button coffee-button" href="https://buymeacoffee.com/niravsutariya"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h12v8a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8Zm12 1h2a3 3 0 0 1 0 6h-2M4 23h15M8 2v3m4-3v3"/></svg> Buy me a coffee</a>
+    TCPKeepAlive yes</code></pre>
+          <div class="safety-note">
+            <strong>Careful by design</strong>
+            <p>
+              Editing is limited to supported, unambiguous Host blocks. Files
+              containing Include or Match are protected from edits. Other
+              editors can still race with a save.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section id="download" class="download-section section">
+        <div class="wrap">
+          <div class="section-heading centered">
+            <p class="eyebrow">MAKE ROOM FOR A CALMER WORKFLOW</p>
+            <h2>Download SSH Manager.</h2>
+            <p>
+              Download v1.0.2. No Python installation needed for packaged apps.
+            </p>
+          </div>
+          <div class="download-grid">
+            <article class="download-card">
+              <span class="platform-icon" aria-hidden="true">⌘</span>
+              <div>
+                <h3>For macOS</h3>
+                <p>macOS 14+ · Apple Silicon</p>
+              </div>
+              <a
+                class="button primary"
+                href="https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-1.0.2.dmg"
+                >Download .dmg</a
+              >
+              <p class="install-note">
+                Open the disk image and copy SSH Manager to Applications. Intel
+                Mac binaries are not provided.
+              </p>
+            </article>
+            <article class="download-card">
+              <svg class="platform-icon" aria-hidden="true" viewBox="0 0 20 20">
+                <path d="M1 2h8v7H1zm10 0h8v7h-8zM1 11h8v7H1zm10 0h8v7h-8z" />
+              </svg>
+              <div>
+                <h3>For Windows</h3>
+                <p>Windows 10 / 11 · x64</p>
+              </div>
+              <a
+                class="button primary"
+                href="https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-Setup-1.0.2.exe"
+                >Download installer .exe</a
+              >
+              <p class="install-note">
+                Install for your user, or choose the
+                <a
+                  href="https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SSH-Manager-1.0.2-Windows.zip"
+                  >portable ZIP</a
+                >. Keep its extracted files together.
+              </p>
+            </article>
+          </div>
+
+          <div class="homebrew-install">
+            <div>
+              <span class="eyebrow">PREFER THE TERMINAL?</span>
+              <h3>Install with Homebrew</h3>
+              <p>
+                Install SSH Manager directly using your favorite macOS package
+                manager.
+              </p>
+            </div>
+
+            <div class="install-command">
+              <code>brew tap niravsutariya/tap</code>
+              <button
+                onclick="
+                  navigator.clipboard.writeText('brew tap niravsutariya/tap')
+                "
+              >
+                Copy
+              </button>
+            </div>
+
+            <div class="install-command">
+              <code>brew install --cask ssh-manager</code>
+              <button
+                onclick="
+                  navigator.clipboard.writeText(
+                    'brew install --cask ssh-manager',
+                  )
+                "
+              >
+                Copy
+              </button>
+            </div>
+
+            <p class="install-note">
+              macOS 14+ · Apple Silicon ·
+              <a href="https://github.com/niravsutariya/homebrew-tap"
+                >View Homebrew Tap</a
+              >
+            </p>
+          </div>
+
+          <div class="download-footnote">
+            <p>
+              Requires the system OpenSSH client. Packages are unsigned and the
+              macOS app is not notarized; your OS may show a trust warning. Test
+              edits with a separate config first.
+            </p>
+            <div>
+              <a
+                href="https://github.com/niravsutariya/SSH-Manager/releases/tag/v1.0.2"
+                >Release notes</a
+              ><a
+                href="https://github.com/niravsutariya/SSH-Manager/releases/download/v1.0.2/SHA256SUMS.txt"
+                >SHA256 checksums</a
+              ><a
+                href="https://github.com/niravsutariya/SSH-Manager#development-and-packaging"
+                >Build from source</a
+              >
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="community" class="section wrap community">
+        <div>
+          <p class="eyebrow">OPEN SOURCE. OPEN INVITATION.</p>
+          <h2>Useful tools get better<br />when we build together.</h2>
+          <p>
+            Created and maintained by
+            <a href="https://github.com/niravsutariya">Nirav Sutariya</a>. SSH
+            Manager is MIT licensed, and there's room for everyone to help.
+          </p>
+          <p>
+            Report a bug. Test a Windows build. Improve the docs. Ship a small
+            fix. You don't need to be an SSH expert to make a difference.
+          </p>
+          <div class="community-actions">
+            <a
+              class="button"
+              href="https://github.com/niravsutariya/SSH-Manager/blob/main/CONTRIBUTING.md"
+              >Start contributing</a
+            ><a
+              class="text-link"
+              href="https://github.com/niravsutariya/SSH-Manager"
+              >Explore the source</a
+            >
+          </div>
+        </div>
+        <aside class="support-card">
+          <span class="heart" aria-hidden="true">♡</span>
+          <h3>Help keep it moving.</h3>
+          <p>
+            Sponsorship supports ongoing development, platform testing, and
+            release maintenance.
+          </p>
+          <div class="support-actions">
+            <a
+              class="button sponsor-button"
+              href="https://github.com/sponsors/niravsutariya"
+              ><span aria-hidden="true">♡</span> Sponsor on GitHub</a
+            >
+            <a
+              class="button coffee-button"
+              href="https://buymeacoffee.com/niravsutariya"
+              ><svg aria-hidden="true" viewBox="0 0 24 24">
+                <path
+                  d="M5 8h12v8a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8Zm12 1h2a3 3 0 0 1 0 6h-2M4 23h15M8 2v3m4-3v3"
+                />
+              </svg>
+              Buy me a coffee</a
+            >
+          </div>
+          <p class="support-note">
+            Every contribution helps. A star, a bug report, or a small fix
+            matters too.
+          </p>
+        </aside>
+      </section>
+      <section class="section wrap faq">
+        <div>
+          <p class="eyebrow">A FEW THINGS TO KNOW</p>
+          <h2>SSH Manager questions.</h2>
+        </div>
+        <div>
+          <details>
+            <summary>What is SSH Manager?</summary>
+            <p>
+              SSH Manager is a free, MIT-licensed desktop GUI for editing
+              supported OpenSSH config entries and organizing SSH connections.
+              It is built with Python and PySide6 for developers, DevOps
+              engineers, system administrators, and homelab users.
+            </p>
+          </details>
+          <details>
+            <summary>
+              Is there an SSH config GUI for both macOS and Windows?
+            </summary>
+            <p>
+              SSH Manager provides the same native desktop workflow on macOS and
+              Windows: grouped hosts, search, inline editing, multiple identity
+              files, and SSH options. The packaged downloads support macOS 14 or
+              later on Apple Silicon and Windows 10 or 11 on x64.
+            </p>
+          </details>
+          <details>
+            <summary>Where does SSH Manager store connection groups?</summary>
+            <p>
+              Connection details stay in your OpenSSH config, normally
+              <code>~/.ssh/config</code>. Groups use
+              <code>#SSHM_GROUP</code> and <code>#SSHMGroup</code> comments, so
+              group metadata can travel with the file. OpenSSH ignores those
+              comments.
+            </p>
+          </details>
+          <details>
+            <summary>Does SSH Manager replace SSH?</summary>
+            <p>
+              No. It manages connection records and launches your system's
+              OpenSSH client in an external terminal. OpenSSH handles
+              authentication, host-key verification, and the session.
+            </p>
+          </details>
+          <details>
+            <summary>Can I use my existing SSH config?</summary>
+            <p>
+              Yes, for supported simple Host entries. Advanced files with
+              Include or Match remain protected from editing. Always try a
+              separate test config first and review the documented limitations.
+            </p>
+          </details>
+          <details>
+            <summary>Are my passwords or private keys uploaded?</summary>
+            <p>
+              No. SSH Manager does not store passwords or private-key contents.
+              Authentication happens in your terminal. JSON exports contain
+              connection metadata and key paths, so keep exported files private.
+            </p>
+          </details>
+          <details>
+            <summary>Is it free for work and personal use?</summary>
+            <p>
+              Yes. The application is MIT licensed. Sponsorship is optional, and
+              contributions of time, testing, and documentation are just as
+              welcome.
+            </p>
+          </details>
+          <details>
+            <summary>Can I install SSH Manager using Homebrew?</summary>
+            <p>
+              Yes! SSH Manager is available through our official Homebrew tap.
+              Run the following commands in your macOS Terminal:
+            </p>
+            <pre><code>brew tap niravsutariya/tap
+brew install --cask ssh-manager</code></pre>
+            <p>
+              Homebrew installation supports Apple Silicon Macs running macOS 14
+              or later.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="#"
+        ><img src="assets/app.png" alt="" width="30" height="30" /> SSH
+        Manager</a
+      >
+      <p>Built by Nirav Sutariya. Made for the open-source community.</p>
+      <div>
+        <a href="https://github.com/niravsutariya/SSH-Manager/blob/main/LICENSE"
+          >MIT License</a
+        ><a
+          href="https://github.com/niravsutariya/SSH-Manager/issues/new/choose"
+          >Report an issue</a
+        >
       </div>
-      <p class="support-note">Every contribution helps. A star, a bug report, or a small fix matters too.</p>
-    </aside>
-  </section>
-  <section class="section wrap faq"><div><p class="eyebrow">A FEW THINGS TO KNOW</p><h2>SSH Manager questions.</h2></div><div>
-    <details><summary>What is SSH Manager?</summary><p>SSH Manager is a free, MIT-licensed desktop GUI for editing supported OpenSSH config entries and organizing SSH connections. It is built with Python and PySide6 for developers, DevOps engineers, system administrators, and homelab users.</p></details>
-    <details><summary>Is there an SSH config GUI for both macOS and Windows?</summary><p>SSH Manager provides the same native desktop workflow on macOS and Windows: grouped hosts, search, inline editing, multiple identity files, and SSH options. The packaged downloads support macOS 14 or later on Apple Silicon and Windows 10 or 11 on x64.</p></details>
-    <details><summary>Where does SSH Manager store connection groups?</summary><p>Connection details stay in your OpenSSH config, normally <code>~/.ssh/config</code>. Groups use <code>#SSHM_GROUP</code> and <code>#SSHMGroup</code> comments, so group metadata can travel with the file. OpenSSH ignores those comments.</p></details>
-    <details><summary>Does SSH Manager replace SSH?</summary><p>No. It manages connection records and launches your system's OpenSSH client in an external terminal. OpenSSH handles authentication, host-key verification, and the session.</p></details>
-    <details><summary>Can I use my existing SSH config?</summary><p>Yes, for supported simple Host entries. Advanced files with Include or Match remain protected from editing. Always try a separate test config first and review the documented limitations.</p></details>
-    <details><summary>Are my passwords or private keys uploaded?</summary><p>No. SSH Manager does not store passwords or private-key contents. Authentication happens in your terminal. JSON exports contain connection metadata and key paths, so keep exported files private.</p></details>
-    <details><summary>Is it free for work and personal use?</summary><p>Yes. The application is MIT licensed. Sponsorship is optional, and contributions of time, testing, and documentation are just as welcome.</p></details>
-  </div></section>
-</main>
-<footer class="wrap"><a class="brand" href="#"><img src="assets/app.png" alt="" width="30" height="30"> SSH Manager</a><p>Built by Nirav Sutariya. Made for the open-source community.</p><div><a href="https://github.com/niravsutariya/SSH-Manager/blob/main/LICENSE">MIT License</a><a href="https://github.com/niravsutariya/SSH-Manager/issues/new/choose">Report an issue</a></div></footer>
-</body>
+    </footer>
+  </body>
 </html>
