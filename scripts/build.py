@@ -11,6 +11,24 @@ sys.path.insert(0, str(root))
 from app import APP_NAME, APP_VERSION
 
 
+def make_dmg(app_path: Path, dmg_path: Path):
+    import dmgbuild  # macOS only, so import it lazily
+
+    settings = {
+        'format': 'UDZO',
+        'files': [str(app_path)],
+        'symlinks': {'Applications': '/Applications'},
+        'icon_locations': {
+            app_path.name: (150, 190),
+            'Applications': (450, 190),
+        },
+        'window_rect': ((200, 120), (600, 400)),
+        'icon_size': 100,
+        'background': str(root / 'assets/dmg-background.png'),
+    }
+    dmgbuild.build_dmg(str(dmg_path), APP_NAME, settings=settings)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--dmg', action='store_true', help='Also create a macOS disk image')
@@ -27,9 +45,8 @@ def main():
         releases.mkdir(parents=True, exist_ok=True)
         shutil.make_archive(str(releases / f'SSH-Manager-{APP_VERSION}-ThirdPartySources'), 'zip',
                             root / 'build/dependency-sources')
-        subprocess.run(['hdiutil', 'create', '-volname', APP_NAME,
-                        '-srcfolder', str(root / 'dist' / (APP_NAME + '.app')),
-                        '-ov', '-format', 'UDZO', str(releases / f'SSH-Manager-{APP_VERSION}.dmg')], check=True)
+        make_dmg(root / 'dist' / (APP_NAME + '.app'),
+                 releases / f'SSH-Manager-{APP_VERSION}.dmg')
 
 
 if __name__ == '__main__':

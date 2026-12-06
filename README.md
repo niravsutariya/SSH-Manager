@@ -40,23 +40,59 @@ A short macOS walkthrough using fictional connections. [Watch the animated video
 
 ## Download and install
 
-Get the packages attached to a [GitHub release](https://github.com/niravsutariya/SSH-Manager/releases). Python is not required for packaged builds; the **system OpenSSH client is required** to connect.
+SSH Manager is available through **Homebrew** on macOS, or as a downloadable installer for macOS and Windows.
 
-| Platform | Package | Installation |
-| --- | --- | --- |
-| macOS, Apple Silicon | `.dmg` | Open the image and copy **SSH Manager.app** to Applications. |
-| Windows, x64 | `Setup-….exe` | Run the per-user installer; administrator access is not required. |
-| Windows, x64 | `.zip` | Extract the entire folder and launch **SSH Manager.exe**. Keep `_internal` alongside it. |
+### macOS — Homebrew (Recommended)
 
-The first macOS build targets macOS 14+ on Apple Silicon. Intel Mac binaries are not provided. Windows builds are intended for Windows 10/11 x64; CI runs on a Windows Server runner, so consumer desktop installation and authentication still need manual testing.
+The easiest way to install SSH Manager on Apple Silicon Macs is using Homebrew:
 
-Packages are **not Developer ID notarized or Windows code-signed**. Your OS may display a trust warning. Review the release source and checksums before deciding whether to run a package; building from source is also supported.
+```bash
+brew tap niravsutariya/tap
+brew install --cask ssh-manager
+```
+
+To upgrade to the latest version:
+
+```bash
+brew update
+brew upgrade --cask ssh-manager
+```
+
+To uninstall:
+
+```bash
+brew uninstall --cask ssh-manager
+```
+
+**Requirements:**
+
+- Apple Silicon (ARM64)
+- macOS 14 (Sonoma) or later
+- [Homebrew](https://brew.sh/) installed
+
+**Homebrew tap:** [niravsutariya/homebrew-tap](https://github.com/niravsutariya/homebrew-tap)
+
+### Direct downloads
+
+You can also download the latest installers from [GitHub Releases](https://github.com/niravsutariya/SSH-Manager/releases).
+
+| Platform             | Package       | Installation                                                                           |
+| -------------------- | ------------- | -------------------------------------------------------------------------------------- |
+| macOS, Apple Silicon | `.dmg`        | Open the disk image and copy `SSH Manager.app` to Applications.                        |
+| Windows, x64         | `Setup-….exe` | Run the per-user installer; administrator access is not required.                      |
+| Windows, x64         | `.zip`        | Extract the entire folder and launch `SSH Manager.exe`. Keep `_internal` alongside it. |
+
+The first macOS build targets macOS 14+ on Apple Silicon. Intel Mac binaries are not provided. Windows builds are intended for Windows 10/11 x64.
+
+Python is not required for packaged builds. The system OpenSSH client is required to connect.
+
+**Note:** Packages are not currently Developer ID notarized or Windows code-signed. Your operating system may display a security warning. Review the release source and checksums before running a package. Building from source is also supported.
 
 ### First launch
 
 1. Launch SSH Manager. It discovers the configured SSH file, normally `~/.ssh/config`.
 2. Select an existing alias and use **Validate Config** to inspect OpenSSH's effective settings.
-3. Choose **Connect** to open a new Terminal window for each connection on macOS, or Windows Terminal/PowerShell on Windows.
+3. Choose **Connect** to open a new Terminal window on macOS or Windows Terminal/PowerShell on Windows.
 4. Enter any password or key passphrase in that terminal. SSH Manager does not store it.
 
 Starting the app does not create an empty SSH config. Missing OpenSSH produces a warning. Check its installation with `ssh -V` in Terminal or PowerShell.
@@ -111,11 +147,11 @@ Passing `--config` **without** `--read-only` enables supported edits to that fil
 
 ## Data and safety
 
-| Data | macOS | Windows |
-| --- | --- | --- |
-| SSH config | `~/.ssh/config` | `%USERPROFILE%\.ssh\config` |
-| Settings, history, backups | `~/Library/Application Support/SSH Manager/` | `%LOCALAPPDATA%\SSH Manager\` |
-| Diagnostics | `~/Library/Logs/SSH Manager/` | `%LOCALAPPDATA%\SSH Manager\Logs\` |
+| Data                       | macOS                                        | Windows                            |
+| -------------------------- | -------------------------------------------- | ---------------------------------- |
+| SSH config                 | `~/.ssh/config`                              | `%USERPROFILE%\.ssh\config`        |
+| Settings, history, backups | `~/Library/Application Support/SSH Manager/` | `%LOCALAPPDATA%\SSH Manager\`      |
+| Diagnostics                | `~/Library/Logs/SSH Manager/`                | `%LOCALAPPDATA%\SSH Manager\Logs\` |
 
 Groups and assignments live in SSH config comments. Settings and history remain separate from OpenSSH. JSON exports contain hostnames, usernames, aliases, and key paths: **treat them as private**. Logs stay local; there is no automatic crash-report upload or update service.
 
