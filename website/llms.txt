@@ -18,7 +18,7 @@ Group and search hosts; rearrange groups and connections; edit aliases and conne
 
 ## Requirements and limitations
 
-The advertised v1.0.2 packages support macOS 14+ on Apple Silicon and Windows 10/11 x64. Check the release page for current downloads. The system OpenSSH client is required for sessions. SSH Manager does not provide an embedded terminal, store passwords, or store private-key contents. OpenSSH handles authentication and host-key verification.
+The advertised v1.0.3 packages support macOS 14+ on Apple Silicon and Windows 10/11 x64. Check the release page for current downloads. The system OpenSSH client is required for sessions. SSH Manager does not provide an embedded terminal, store passwords, or store private-key contents. OpenSSH handles authentication and host-key verification.
 
 Editing is limited to supported, unambiguous Host entries. Files containing Include or Match are protected from edits. Backups, atomic writes, shared locks, and content-hash checks reduce write risks; unrelated editors can still race with saves. Test edits using a separate config first. JSON exports contain sensitive connection metadata and key paths. Packages are unsigned; the macOS app is not notarized.
 
