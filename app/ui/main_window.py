@@ -17,9 +17,13 @@ from PySide6.QtWidgets import (
     QSystemTrayIcon, QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSplitter,
     QVBoxLayout, QWidget, QFileDialog, QGridLayout, QScrollArea, QApplication, QStackedWidget, QStyle, QToolButton,
+    QWidgetAction,
 )
 from app.config.ssh_reader import read_connections, read_connections_snapshot
-from app.config.ssh_writer import ConfigChangedError, set_connection_disabled
+from app.config.ssh_writer import ConfigChangedError, set_connection_disabled, set_connection_tags
+from app.services import tag_service
+from app.config.tags import select_tag
+from app.ui.tags import TagMenuRow, TagManagerOverlay
 from app.services.key_validation_service import validate_private_key_path
 from app.config.ssh_writer import delete_connection, save_connection, get_config_edit_error, duplicate_connection
 from app.services import group_service
@@ -142,6 +146,8 @@ class MainWindow(QMainWindow):
         self.sidebar = left
         self.connection_list = ConnectionSidebar()
         self.connection_list.move_requested.connect(self.move_sidebar_item)
+        self.connection_list.tag_color = lambda name: tag_service.tag_color(name, self.settings)
+        self.tag_manager = None
         self.connection_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.connection_list.customContextMenuRequested.connect(self.show_connection_menu)
         self.connection_list.setObjectName('compactConnections')
@@ -250,6 +256,16 @@ class MainWindow(QMainWindow):
                          self.agent_button])
         menu.addSeparator()
         menu.addActions([self.duplicate_button, self.disable_button, self.delete_button])
+        menu.addSeparator()
+        catalog = tag_service.all_tags(self.settings)
+        tags_row = TagMenuRow([(name, catalog[name]) for name in tag_service.favorite_tags(self.settings)],
+                              connection.tags, enabled=self.edit_error is None and not connection.disabled)
+        tags_row.toggled.connect(lambda name: (menu.close(), self.toggle_tag(alias, name)))
+        tags_row.manage.connect(lambda: (menu.close(), self.open_tag_manager(alias)))
+        tags_action = QWidgetAction(menu)
+        tags_action.setText('Tags')
+        tags_action.setDefaultWidget(tags_row)
+        menu.addAction(tags_action)
         menu.addSeparator()
         share_menu = QMenu('Share', menu)
         share_menu.aboutToShow.connect(lambda: self.populate_share_menu(share_menu))
@@ -501,7 +517,7 @@ class MainWindow(QMainWindow):
         visible = 0
         for group in [*self.groups, 'Ungrouped']:
             matches = [c for c in self.connections if c.group == group and
-                       query in ' '.join((c.alias, c.hostname, c.username, group)).casefold()]
+                       query in ' '.join((c.alias, c.hostname, c.username, group, *c.tags)).casefold()]
             if group != 'Ungrouped' and (matches or not query):
                 heading = QListWidgetItem()
                 heading.setData(Qt.ItemDataRole.UserRole + 1, group)
@@ -668,7 +684,8 @@ class MainWindow(QMainWindow):
             f'Host: {connection.hostname or "Inherited / alias"}'
             f'\nUser: {connection.username or "Default"}\nPort: {connection.port}'
             f'\nKey: {connection.identity_file or "Default"}'
-            + (f'\nGroup: {connection.group}' if connection.group != 'Ungrouped' else '') +
+            + (f'\nGroup: {connection.group}' if connection.group != 'Ungrouped' else '')
+            + (f'\nTag: {connection.tags[0]}' if connection.tags else '') +
             '\n\nValues shown are from this Host block; SSH defaults may also apply.')
         if not connection.disabled and self.edit_error is None and self.editor is None:
             self.open_connection_dialog(connection)
@@ -686,6 +703,53 @@ class MainWindow(QMainWindow):
             self.select_connection(connection.alias)
         except (OSError, ValueError, RuntimeError) as error:
             self.report_error('Unable to change host state', error)
+
+    def toggle_tag(self, alias, name):
+        """Set or clear the host's single tag; returns True when the SSH config was updated."""
+        connection = next((c for c in self.connections if c.alias == alias), None)
+        if connection is None or not self.authorize_config_edit() or not self.leave_editor():
+            return False
+        tags = select_tag(connection.tags, name)
+        try:
+            set_connection_tags(alias, tags, self.config_path, expected_hash=self.config_hash)
+            self.refresh_data()
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report_error('Unable to update tags', error)
+            return False
+        return True
+
+    def open_tag_manager(self, alias):
+        if self.tag_manager is None:
+            self.tag_manager = TagManagerOverlay(self, self, alias)
+
+    def tag_manager_closed(self, overlay):
+        self.tag_manager = None
+        self.reload()  # Restore enabled states that the modal suspended.
+
+    def tags_for(self, alias):
+        return next((c.tags for c in self.connections if c.alias == alias), [])
+
+    def apply_tag_changes(self, alias, settings, tags):
+        """Save the tag manager's draft; returns an error message, or None on success."""
+        if settings != self.settings:
+            try:
+                save_settings(self.settings_path, settings)
+            except (OSError, ValueError) as error:
+                return f'Unable to save tags: {error}'
+            self.settings = settings
+            self.connection_list.viewport().update()
+        if tags == self.tags_for(alias):
+            return None
+        if not self.authorize_config_edit() or not self.leave_editor():
+            return 'Tag changes to this host were not saved.'
+        try:
+            set_connection_tags(alias, tags, self.config_path, expected_hash=self.config_hash)
+        except ConfigChangedError as error:
+            return f'{error} Cancel, then reopen Tags to try again.'
+        except (OSError, ValueError, RuntimeError) as error:
+            log_failure('Unable to update tags', error)
+            return f'Unable to update tags: {error}'
+        return None
 
     def connect_ssh(self):
         self.open_terminal()

@@ -8,6 +8,7 @@ from pathlib import Path
 from app.config.ssh_parser import parse_config, tokenize, DISABLED_PREFIX
 from app.config.group_comments import parse_groups, set_assignment, ASSIGNMENT, DEFINITION, MIGRATED, HOST_ORDER
 from app.config.ssh_reader import MANAGED_OPTIONS
+from app.config.tags import TAGS_MARKER, format_tags, validate_tags
 from app.models.connection import SSHConnection
 from app.services.backup_service import create_backup
 from app.services.config_lock_service import lock_ssh_config
@@ -58,6 +59,7 @@ def validate_connection(connection: SSHConnection) -> None:
         raise ValueError("Disabled must be a boolean.")
     if not isinstance(connection.icon, str) or (connection.icon and not re.fullmatch(r"[A-Za-z0-9_-]+", connection.icon)):
         raise ValueError("Invalid icon identifier.")
+    validate_tags(connection.tags)
     if not isinstance(connection.identity_files, list) or not all(isinstance(value, str) and value for value in connection.identity_files):
         raise ValueError('Identity files must be a list of nonempty paths.')
     for value in (connection.hostname, connection.username, connection.identity_file, *connection.identity_files):
@@ -224,6 +226,7 @@ def _save_connection_unlocked(connection: SSHConnection, config_path: Path, expe
         lines[index:index] = [f"Host {connection.alias}{newline}", *managed, newline]
     content = set_assignment("".join(lines), connection.alias, connection.group)
     content = set_icon(content, connection.alias, connection.icon)
+    content = set_tags(content, connection.alias, connection.tags)
     if connection.disabled:
         lines = content.splitlines(keepends=True)
         block = next(b for b in parse_config(content) if b.patterns == [connection.alias])
@@ -288,6 +291,7 @@ def _duplicate_connection_unlocked(source_alias: str, connection: SSHConnection,
     lines[blocks[0].start:blocks[0].start] = copied
     content = set_assignment(''.join(lines), connection.alias, connection.group)
     content = set_icon(content, connection.alias, connection.icon)
+    content = set_tags(content, connection.alias, connection.tags)
     _replace(config_path, original, content)
 
 
@@ -299,7 +303,7 @@ def _delete_connection_unlocked(alias: str, config_path: Path, expected_hash=_UN
         raise ValueError(f"No simple SSH alias found: {alias}")
     retained = []
     for line in lines[block.start:block.end]:
-        if line.strip().startswith((ASSIGNMENT, HOST_ORDER, '#SSHMIcon')):
+        if line.strip().startswith((ASSIGNMENT, HOST_ORDER, '#SSHMIcon', TAGS_MARKER)):
             continue
         if not tokenize(line):
             retained.append(line)
@@ -345,6 +349,34 @@ def set_icon(content: str, alias: str, icon: str) -> str:
         body.insert(0, f'    #SSHMIcon {icon}{newline}')
     lines[block.start + 1:block.end] = body
     return ''.join(lines)
+
+
+def set_tags(content: str, alias: str, tags: list[str]) -> str:
+    lines = content.splitlines(keepends=True)
+    block = next(block for block in parse_config(content) if block.patterns == [alias])
+    body = [line for line in lines[block.start + 1:block.end]
+            if not line.strip().split(maxsplit=1)[:1] == [TAGS_MARKER]]
+    if tags:
+        newline = '\r\n' if lines[block.start].endswith('\r\n') else '\n'
+        if not lines[block.start].endswith(('\n', '\r')):
+            lines[block.start] += newline
+        # Keep tags directly after the icon marker, if any.
+        position = next((i + 1 for i, line in enumerate(body) if line.strip().startswith('#SSHMIcon ')), 0)
+        body.insert(position, f'    {format_tags(tags)}{newline}')
+    lines[block.start + 1:block.end] = body
+    return ''.join(lines)
+
+
+def set_connection_tags(alias: str, tags: list[str], config_path: Path, expected_hash=_UNSET) -> str:
+    """Replace one host's tags only, leaving every other line untouched."""
+    validate_alias(alias)
+    validate_tags(tags)
+    with lock_ssh_config(config_path):
+        check_version(config_path, expected_hash)
+        original, lines, blocks = _load(config_path, expected_hash)
+        if _target(blocks, alias) is None:
+            raise ValueError(f'No simple SSH alias found: {alias}')
+        return _replace(config_path, original, set_tags(''.join(lines), alias, tags))
 
 
 def changed_extra_options(block, connection):

@@ -1,8 +1,9 @@
 """Indented sidebar with app-owned drops; writes are handled before refreshing rows."""
 from PySide6.QtCore import Qt, Signal, QMimeData, QSize
 from PySide6.QtGui import QDrag, QPainter, QColor, QPen
-from PySide6.QtWidgets import QListWidget, QStyledItemDelegate, QStyleOptionViewItem, QAbstractItemView
+from PySide6.QtWidgets import QListWidget, QStyledItemDelegate, QStyleOptionViewItem, QAbstractItemView, QToolTip
 from app.ui.icon_library import availability_icon
+from app.ui.tags import paint_dot, sidebar_dot_rects, MAX_SIDEBAR_DOTS
 
 STATUS_ROLE = Qt.ItemDataRole.UserRole + 2
 
@@ -15,6 +16,23 @@ class IndentedHostDelegate(QStyledItemDelegate):
             option.icon = availability_icon(option.icon, status)
             option.decorationSize = QSize(22, 22)
             option.features |= QStyleOptionViewItem.ViewItemFeature.HasDecoration
+        tags = self.tags(index)
+        if tags:
+            # Leave room for the right-aligned tag dots.
+            reserved = len(tags) * 14 + 14 + 14 + option.decorationSize.width() + 24
+            option.text = option.fontMetrics.elidedText(option.text, Qt.TextElideMode.ElideRight,
+                                                        max(20, option.rect.width() - reserved))
+
+    def tags(self, index):
+        connection = index.data(Qt.ItemDataRole.UserRole)
+        return connection.tags[:MAX_SIDEBAR_DOTS] if connection is not None else []
+
+    def helpEvent(self, event, view, option, index):
+        for name, rect in zip(self.tags(index), sidebar_dot_rects(option.rect, len(self.tags(index)))):
+            if rect.adjusted(-2, -3, 2, 3).contains(event.pos()):
+                QToolTip.showText(event.globalPos(), name, view)
+                return True
+        return super().helpEvent(event, view, option, index)
 
     def paint(self, painter, option, index):
         option = QStyleOptionViewItem(option)
@@ -25,6 +43,10 @@ class IndentedHostDelegate(QStyledItemDelegate):
         if connection is not None and connection.disabled:
             painter.setOpacity(0.45)
         super().paint(painter, option, index)
+        tags = self.tags(index)
+        color = self.parent().tag_color
+        for name, rect in zip(tags, sidebar_dot_rects(option.rect, len(tags))):
+            paint_dot(painter, rect, color(name))
         painter.restore()
 
 
@@ -44,6 +66,7 @@ class ConnectionSidebar(QListWidget):
         self.drop_line = None
         self.moves_enabled = False
         self.availability = {}
+        self.tag_color = lambda name: '#8e8e93'
 
     def decorate_availability(self, item):
         connection = item.data(Qt.ItemDataRole.UserRole)

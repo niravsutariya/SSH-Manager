@@ -4,6 +4,7 @@ from pathlib import Path
 from app.config.ssh_parser import parse_config
 from app.config.group_comments import parse_groups
 from app.models.connection import SSHConnection
+from app.config.tags import TAGS_MARKER, parse_tags
 
 MANAGED_OPTIONS = {"hostname", "user", "port", "identityfile"}
 
@@ -24,6 +25,7 @@ def read_connections_snapshot(config_path: Path):
         return [], None
     groups = parse_groups(content.decode('utf-8'))
     connections = []
+    text_lines = content.decode("utf-8").splitlines()
     for block in parse_config(content.decode("utf-8")):
         if not block.is_simple_alias:
             continue
@@ -37,8 +39,10 @@ def read_connections_snapshot(config_path: Path):
         connections.append(SSHConnection(
             alias=block.patterns[0],
             disabled=block.disabled,
-            icon=next((line.strip().split(maxsplit=1)[1] for line in content.decode("utf-8").splitlines()[block.start + 1:block.end]
+            icon=next((line.strip().split(maxsplit=1)[1] for line in text_lines[block.start + 1:block.end]
                        if line.strip().startswith("#SSHMIcon ")), ""),
+            tags=next((parse_tags(line.strip()[len(TAGS_MARKER):]) for line in text_lines[block.start + 1:block.end]
+                       if line.strip().startswith(TAGS_MARKER + " ")), []),
             group=groups['assignments'].get(block.patterns[0], 'Ungrouped'),
             hostname=first_value(options, "hostname"),
             username=first_value(options, "user"),

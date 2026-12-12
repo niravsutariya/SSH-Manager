@@ -546,7 +546,7 @@ def test_host_context_menu_targets_clicked_host(app, tmp_path, monkeypatch):
     window.show_connection_menu(window.connection_list.visualItemRect(target).center())
     assert window.current_connection().alias == 'second'
     assert menus == [['Connect', 'Copy Command', 'Validate Config', 'SSH Agent Status',
-                      'Duplicate', 'Disable', 'Delete', 'Share']]
+                      'Duplicate', 'Disable', 'Delete', 'Tags', 'Share']]
     assert not any(button.text() in menus[0] for button in window.findChildren(QPushButton))
     window.editor.hostname_input.setText('draft.example.com')
     monkeypatch.setattr(QMessageBox, 'question', lambda *args: QMessageBox.StandardButton.Cancel)

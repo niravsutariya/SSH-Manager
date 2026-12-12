@@ -42,6 +42,7 @@ class ConnectionDialog(QDialog):
         self.port_input.setRange(1, 65535)
         self.port_input.setValue(22)
         self.group = connection.group if connection else 'Ungrouped'
+        self.tags = list(connection.tags) if connection else []
         self.identity_rows = []
         self.identity_container = identity_container = QWidget()
         self.identity_layout = QVBoxLayout(identity_container)
@@ -282,7 +283,7 @@ class ConnectionDialog(QDialog):
             username=self.username_input.text().strip(), port=self.port_input.value(),
             identity_file=next((field.text() for _, field in self.identity_rows if field.text()), ""),
             identity_files=[field.text() for _, field in self.identity_rows if field.text()], group=self.group,
-            extra_options=options, icon=self.icon_name,
+            extra_options=options, icon=self.icon_name, tags=list(self.tags),
         )
 
     def accept(self):

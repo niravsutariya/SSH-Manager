@@ -45,6 +45,6 @@ def export_host_config(alias: str, config_path: Path) -> str:
     lines = content.splitlines(keepends=True)[block.start:block.end]
     # Group UUIDs and ordering refer to this installation, not the shared host.
     body = ''.join(line for line in lines if not line.strip().startswith(
-        ('#SSHMGroup', '#SSHMOrder', '#SSHM_GROUP:', '#SSHM_LEGACY_GROUPS_MIGRATED', '#SSHMIcon')))
+        ('#SSHMGroup', '#SSHMOrder', '#SSHM_GROUP:', '#SSHM_LEGACY_GROUPS_MIGRATED', '#SSHMIcon', '#SSHMTags')))
     timestamp = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime('%d %b %Y %I:%M %p')
     return f'# Export from SSH Manager {timestamp} IST\n' + body.rstrip() + '\n'

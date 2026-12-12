@@ -3,6 +3,7 @@ from pathlib import Path
 from app.utils.json_storage import write_json
 
 from app.config.ssh_paths import APP_NAME, get_ssh_config_path
+from app.config.tags import PREDEFINED_TAGS
 
 DEFAULT_SETTINGS = {
     "app_name": APP_NAME,
@@ -14,6 +15,9 @@ DEFAULT_SETTINGS = {
     "ssh_command": "ssh alias",
     "check_host_availability": True,
     "ssh_config_path": str(get_ssh_config_path()),
+    # Custom tag colors and the tags offered in the host menu; host tags themselves live in SSH config.
+    "custom_tags": {},
+    "favorite_tags": list(PREDEFINED_TAGS),
 }
 
 
